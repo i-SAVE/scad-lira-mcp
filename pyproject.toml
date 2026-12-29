@@ -1,0 +1,10 @@
+[project]
+name = "scad-lira-mcp"
+version = "0.1.0"
+description = "Local SCAD++ companion and read-only MCP tools for FEM snapshots"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = ["mcp>=2.0,<3"]
+
+[tool.uv]
+package = false

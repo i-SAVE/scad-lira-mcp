@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.env*
+*.local.*
+*.spr
+*.lir
+*.spx
+*.log
+build/
+dist/
+*.egg-info/
+.vscode/
+.idea/
+tmp/

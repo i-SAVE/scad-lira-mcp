@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Узел · SCAD + ЛИРА</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/view.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="/mark.svg" alt="" width="34"><span>Узел</span></div>
+    <span class="divider"></span>
+    <div class="project"><strong id="name">Расчётная схема</strong><span id="source"></span></div>
+    <div class="grow"></div>
+    <button id="refresh" title="Заново прочитать исходный снимок" hidden data-icon="sync"></button>
+    <button id="open" class="outline" title="Открыть схему" data-icon="folder"><span>Открыть</span></button>
+    <button id="report" class="primary" title="Скачать отчёт" data-icon="download"><span>Отчёт</span></button>
+  </header>
+  <main>
+    <section class="stage" aria-label="Просмотр схемы">
+      <canvas id="canvas" aria-label="Пространственная модель. Потяните мышью, чтобы повернуть, или выберите объект."></canvas>
+      <div class="top">
+        <div><h1>Расчётная схема</h1><p id="stats"></p></div>
+        <div class="view">
+          <span data-icon="cube"></span>
+          <select id="projection" aria-label="Проекция">
+            <option value="iso">Аксонометрия</option>
+            <option value="xy">План XY</option>
+            <option value="xz">Фасад XZ</option>
+            <option value="yz">Фасад YZ</option>
+          </select>
+        </div>
+      </div>
+      <div class="zoom">
+        <button id="in" title="Приблизить" data-icon="plus"></button>
+        <button id="out" title="Отдалить" data-icon="minus"></button>
+        <button id="reset" title="Вписать схему" data-icon="fit"></button>
+      </div>
+      <div class="legend">
+        <button id="numbers" aria-pressed="false" title="Показывать номера узлов" data-icon="hash">Узлы</button>
+        <button id="marks" aria-pressed="true" data-icon="warn">Замечания <b id="total"></b></button>
+      </div>
+      <div id="object" hidden><span></span><button data-icon="x" title="Снять выделение"></button></div>
+    </section>
+    <aside>
+      <div class="bar">
+        <span class="spark" data-icon="spark"></span><h2>Помощник</h2>
+        <div class="grow"></div>
+        <button id="clear" title="Новый диалог" data-icon="new"></button>
+        <button id="settings" title="Настройки модели" data-icon="settings"></button>
+      </div>
+      <div class="scroll">
+        <section id="review">
+          <div class="eyebrow"><span data-icon="check"></span> Проверка схемы</div>
+          <h3 id="result">Читаю снимок…</h3>
+          <div id="issues"></div>
+          <button id="more" hidden>Ещё замечания</button>
+          <p id="notes"></p>
+        </section>
+        <div id="messages" role="log" aria-live="polite"></div>
+        <div id="suggestions"></div>
+      </div>
+      <footer>
+        <form id="composer">
+          <button type="button" id="chip" hidden title="Снять выделение"></button>
+          <textarea id="question" rows="2" maxlength="4000" placeholder="Спросите о схеме…" aria-label="Вопрос помощнику"></textarea>
+          <div class="composebar">
+            <button type="button" id="provider" title="Выбрать модель"><i></i><span>Локально</span><span data-icon="down"></span></button>
+            <div class="grow"></div>
+            <button type="submit" class="primary" id="send" title="Отправить" data-icon="up"></button>
+          </div>
+        </form>
+        <p id="privacy">Локальные команды · без обращения к ИИ</p>
+      </footer>
+    </aside>
+  </main>
+  <dialog id="config">
+    <form id="configure">
+      <div class="bar"><h2>Модель помощника</h2><div class="grow"></div><button type="button" class="close" title="Закрыть" data-icon="x"></button></div>
+      <label>Провайдер<select id="service"></select></label>
+      <div id="remote">
+        <label>ID модели<input id="model" maxlength="150" autocomplete="off"></label>
+        <label>Ключ API<input id="secret" type="password" maxlength="2000" autocomplete="off"></label>
+        <p id="keynote"></p>
+        <p id="address"></p>
+        <label class="checkbox"><input type="checkbox" id="share">Прикладывать данные схемы</label>
+        <p>Провайдер получит вопрос и до 6 предыдущих реплик этого диалога. С галочкой добавятся сводка, первые 12 замечаний и данные выбранного объекта, включая координаты. Файл целиком не передаётся.</p>
+      </div>
+      <p id="offline">Проверки, сведения об узлах, КЭ и опорах работают без интернета и ключей API. Для свободного диалога выберите провайдера.</p>
+      <button class="primary apply">Применить и начать новый диалог</button>
+    </form>
+  </dialog>
+  <dialog id="files">
+    <div class="bar"><h2>Открыть схему</h2><div class="grow"></div><button class="close" title="Закрыть" data-icon="x"></button></div>
+    <p>Загрузите снимок JSON или текстовый экспорт ЛИРА в метрах (схема 5, документы 0, 1, 4 и при наличии 5). Максимум 16 МиБ.</p>
+    <input id="file" type="file" accept=".txt,.json" hidden>
+    <button id="browse" class="primary apply" data-icon="folder">Выбрать файл</button>
+    <button id="demo" class="outline apply" data-icon="cube">Открыть демосхему</button>
+    <p>Для чтения активной схемы нажмите кнопку «Узел» на панели расширений SCAD++. После правок повторите экспорт. Сохранённый SPR версии 21.1.9.7 открывается через open-model.cmd в папке проекта.</p>
+  </dialog>
+  <div id="toast" role="alert" hidden></div>
+</body>
+</html>
