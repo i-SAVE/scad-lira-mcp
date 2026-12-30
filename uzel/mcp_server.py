@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from threading import Lock
+from time import perf_counter
 from typing import Annotated, Any, Literal
 
 from mcp.server import MCPServer
@@ -9,8 +10,11 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from .checks import Review
+from .bridge import matching_metrics
+from .checks import Review, report
+from .compare import compare_reference
 from .diagnostics import describe
+from .findings import INTERSECTIONS
 from .model import read
 
 Kind = Literal["nodes", "elements"]
@@ -21,23 +25,32 @@ READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempot
                             open_world_hint=False)
 
 
-def build(path: Path):
+def build(path: Path, reference: Path | None = None):
     server = MCPServer("uzel_mcp", version="0.1.0", instructions=(
-        "Контроль снимка расчётной схемы. Сначала проверьте источник. Координаты в метрах. "
+        "Начните с read_model, проверьте источник и время снимка. Координаты в метрах. "
         "При status=unavailable сообщите diagnostic и остановите проверку. "
+        "run_check перечитывает доступный снимок или файл. Свежий снимок создаётся только кнопкой «Узел». "
         "Не выдавайте замечания за результаты расчёта. Проект не меняется."))
     cached = None
     stamp = None
     lock = Lock()
 
-    def current(*, require_geometry=True):
+    def current(*, require_geometry=True, refresh=False):
         nonlocal cached, stamp
         with lock:
             try:
                 st = path.stat()
                 version = st.st_mtime_ns, st.st_size, st.st_ino
-                if stamp != version:
-                    cached = Review(read(path))
+                if stamp != version or refresh:
+                    start = perf_counter()
+                    data = read(path)
+                    read_ms = round((perf_counter() - start) * 1000, 2)
+                    next_review = Review(data)
+                    next_review.read_ms = read_ms
+                    end = path.stat()
+                    if version != (end.st_mtime_ns, end.st_size, end.st_ino):
+                        raise ToolError("Источник изменился во время проверки. Повторите запрос.")
+                    cached = next_review
                     stamp = version
             except OSError as exc:
                 raise ToolError("Нет снимка. Нажмите кнопку «Узел» в SCAD++ или проверьте --model.") from exc
@@ -70,5 +83,57 @@ def build(path: Path):
         """Замечания и следующие шаги для инженера. Полные счётчики в summary."""
         review = current()
         return dict(review.issues.page(offset, limit), notes=review.notes)
+
+    @server.tool(annotations=READ_ONLY)
+    def read_model() -> dict[str, Any]:
+        """Прочитать источник, выбранный при запуске. Сводка и состояние адаптера без передачи всей сетки."""
+        review = current(require_geometry=False)
+        meta = review.mesh.meta
+        return dict(review.summary(), read_ms=review.read_ms, check_ms=round(review.seconds*1000, 2),
+                    has_reference=reference is not None, is_editor_snapshot="started_ms" in meta,
+                    api_version=meta.get("api_version"), editable=False,
+                    bridge_timings=matching_metrics(path, review))
+
+    @server.tool(annotations=READ_ONLY)
+    def list_elements(selected_only: bool = False, offset: Offset = 0, limit: Limit = 20) -> dict[str, Any]:
+        """Страница активных КЭ со списками узлов, типами и номерами жёсткостей. Сохраняет исходные номера."""
+        review = current()
+        return dict(review.objects("elements", selected_only, offset, limit),
+                    snapshot_started_ms=review.mesh.meta.get("started_ms"))
+
+    @server.tool(annotations=READ_ONLY)
+    def find_intersections(offset: Offset = 0, limit: Limit = 20) -> dict[str, Any]:
+        """Пересечения в 3D, наложения и другие узлы внутри двухузловых осей. Проверяйте coverage.complete."""
+        review = current()
+        return dict(review.issues.page(offset, limit, codes=INTERSECTIONS), coverage=review.coverage,
+                    notes=review.notes, scope="Только оси двухузловых КЭ. Поверхности и объёмы не проверялись.",
+                    snapshot_started_ms=review.mesh.meta.get("started_ms"))
+
+    @server.tool(annotations=READ_ONLY)
+    def run_check() -> dict[str, Any]:
+        """Заново прочитать источник и проверить всю схему локально. Не вызывает решатель и не управляет окном."""
+        review = current(require_geometry=False, refresh=True)
+        return dict(review.summary(), read_ms=review.read_ms, check_ms=round(review.seconds*1000, 2))
+
+    @server.tool(annotations=READ_ONLY)
+    def export_report(limit: Limit = 20) -> dict[str, Any]:
+        """Вернуть текст отчёта с первыми замечаниями, без записи на диск. Следующие страницы через uzel_issues."""
+        review = current(require_geometry=False)
+        return {"text": report(review, limit=limit), "status": review.summary()["status"],
+                "snapshot_started_ms": review.mesh.meta.get("started_ms")}
+
+    @server.tool(annotations=READ_ONLY)
+    def compare_scad_snapshot() -> dict[str, Any]:
+        """Сверить полный снимок JScript с сохранённым SPR, заданным пользователем при запуске через --reference."""
+        review = current()
+        try:
+            result = compare_reference(review.mesh, reference)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
+        except OSError as exc:
+            raise ToolError("Не удалось открыть выбранный эталонный SPR.") from exc
+        if current() is not review:
+            raise ToolError("Снимок обновлён во время сравнения. Повторите запрос.")
+        return result
 
     return server

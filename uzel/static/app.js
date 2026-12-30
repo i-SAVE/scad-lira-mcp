@@ -143,6 +143,11 @@ function load(data,name) {
     s.status==="partial"?"Проверка выполнена частично":
     s.issue_count?plural(s.issue_count,"замечание","замечания","замечаний"):"Замечаний по этим правилам нет";
   const notes=s.diagnostic?[s.diagnostic.advice]:[...s.notes];
+  if(data.bridge && data.bridge.export_ms != null) {
+    const b=data.bridge, seconds=ms=>(ms/1000).toLocaleString("ru-RU",{maximumFractionDigits:2})+" с";
+    notes.unshift("SCAD++ · Экспорт "+seconds(b.export_ms)+" · Чтение "+seconds(b.parse_ms)+
+      " · Проверка "+seconds(b.check_ms)+" · Всего "+seconds(b.through_check_ms));
+  }
   $("#read-details").hidden=!s.diagnostic;
   $("#read-details").open=false;
   $("#read-facts").textContent=s.diagnostic?[s.diagnostic.code,...s.diagnostic.details].join("\n"):"";

@@ -153,6 +153,7 @@ class Review:
                 "elements": len(self.elements), "types": self.types, "restrained": self.restrained,
                 "load_cases": meta.get("load_cases"), "raw_nodes": meta["raw_nodes"],
                 "raw_elements": meta["raw_elements"], "adapter": meta.get("adapter"),
+                "snapshot_started_ms": meta.get("started_ms"),
                 "selected": {k: len(v) for k, v in meta["selection"].items()},
                 "status": "unavailable" if self.diagnostic else "checked" if self.coverage["complete"] else "partial",
                 "diagnostic": self.diagnostic,

@@ -102,7 +102,8 @@ class ModelTests(unittest.TestCase):
             plugins.mkdir()
             path = install(plugins, folder / "local", Path(__file__))
             install(plugins, folder / "local", Path(__file__))
-            self.assertIn("Узел", (path / "1049/Plugin.cfg").read_text(encoding="cp1251"))
+            encoding = "mbcs" if os.name == "nt" else "cp1251"
+            self.assertRegex((path / "1049/Plugin.cfg").read_text(encoding=encoding), "Узел|Uzel")
             self.assertIn("run.py", (folder / "local/launcher.txt").read_text(encoding="utf-16"))
 
 

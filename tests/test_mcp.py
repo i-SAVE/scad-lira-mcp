@@ -9,6 +9,15 @@ import mcp
 from uzel.model import DEMO, read
 
 
+def contract(schema):
+    # SDK versions vary in whether they include display-only titles.
+    if isinstance(schema, dict):
+        return {key: contract(value) for key, value in schema.items() if key != "title"}
+    if isinstance(schema, list):
+        return [contract(value) for value in schema]
+    return schema
+
+
 class StdioTests(unittest.IsolatedAsyncioTestCase):
     async def test_real_client(self):
         with tempfile.TemporaryDirectory() as work:
@@ -20,8 +29,27 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
             )
             async with mcp.Client(params, read_timeout_seconds=20) as client:
                 tools = (await client.list_tools()).tools
-                self.assertEqual({t.name for t in tools}, {"uzel_issues", "uzel_summary", "uzel_objects", "uzel_inspect"})
+                self.assertEqual({t.name for t in tools}, {
+                    "uzel_issues", "uzel_summary", "uzel_objects", "uzel_inspect", "read_model",
+                    "list_elements", "find_intersections", "run_check", "export_report", "compare_scad_snapshot"})
                 self.assertTrue(all(t.annotations.read_only_hint for t in tools))
+                catalog = DEMO.parents[1] / "docs" / "mcp-tools.json"
+                documented = json.loads(catalog.read_text(encoding="utf-8"))["tools"]
+                self.assertEqual({t.name: contract(t.input_schema) for t in tools},
+                                 {t["name"]: contract(t["inputSchema"]) for t in documented})
+                for tool in tools:
+                    self.assertFalse({"path", "file", "command", "reference"} & tool.input_schema["properties"].keys())
+                info = (await client.call_tool("read_model", {})).structured_content
+                self.assertFalse(info["editable"])
+                self.assertFalse(info["has_reference"])
+                result = await client.call_tool("list_elements", {"offset": 57, "limit": 1})
+                self.assertEqual(result.structured_content["items"][0]["id"], 58)
+                crossings = (await client.call_tool("find_intersections", {})).structured_content
+                self.assertEqual(crossings["detected"], 0)
+                self.assertTrue(crossings["coverage"]["complete"])
+                self.assertEqual((await client.call_tool("run_check", {})).structured_content["issue_count"], 3)
+                self.assertIn("КЭ 17", (await client.call_tool("export_report", {"limit": 1})).structured_content["text"])
+                self.assertTrue((await client.call_tool("compare_scad_snapshot", {})).is_error)
 
                 async def call(name, **kwargs):
                     result = await client.call_tool("uzel_" + name, kwargs)

@@ -12,10 +12,11 @@ MAX_OBJECTS = 100_000
 DEMO = Path(__file__).with_name("demo.json")
 
 
-def live_path() -> Path:
+def live_path(*, test=False) -> Path:
     if "LOCALAPPDATA" not in os.environ:
         raise ValueError("Для подключения SCAD++ запустите помощника в Windows.")
-    return Path(os.environ["LOCALAPPDATA"]) / "UzelFEM" / "snapshot.json"
+    root = Path(os.environ["LOCALAPPDATA"]) / "UzelFEM"
+    return (root / "bridge-test" if test else root) / "snapshot.json"
 
 
 def integer(value, label="Номер", minimum=1):
@@ -148,6 +149,12 @@ def read(path: Path):
         if path.suffix.lower() in (".spr", ".opr"):
             from .scad21 import read_spr
             return read_spr(path)
+        if path.suffix.lower() == ".json":
+            from .bridge import PREFIX, read_snapshot
+            with path.open("rb") as stream:
+                bridge = stream.read(len(PREFIX)) == PREFIX
+            if bridge:
+                return read_snapshot(path)
         with path.open("rb") as stream:
             return parse(stream.read(MAX_BYTES + 1), path.suffix)
     except OSError as exc:

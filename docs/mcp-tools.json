@@ -1,0 +1,243 @@
+{
+  "tools": [
+    {
+      "name": "uzel_summary",
+      "description": "Источник, число узлов, КЭ, связей, загружений и замечаний снимка.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "uzel_objects",
+      "description": "Список узлов или КЭ. selected_only ограничивает выдачу выделением в SCAD++.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "nodes",
+              "elements"
+            ],
+            "type": "string"
+          },
+          "selected_only": {
+            "default": false,
+            "type": "boolean"
+          },
+          "offset": {
+            "default": 0,
+            "description": "Смещение от начала списка",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "limit": {
+            "default": 20,
+            "description": "Размер страницы, до 50 записей",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "uzel_inspect",
+      "description": "Узел с первыми 100 смежными КЭ или элемент с координатами и длиной по двум узлам.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "nodes",
+              "elements"
+            ],
+            "type": "string"
+          },
+          "number": {
+            "description": "Исходный номер узла или КЭ от 1",
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "number"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "uzel_issues",
+      "description": "Замечания и следующие шаги для инженера. Полные счётчики в summary.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "offset": {
+            "default": 0,
+            "description": "Смещение от начала списка",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "limit": {
+            "default": 20,
+            "description": "Размер страницы, до 50 записей",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "read_model",
+      "description": "Прочитать источник, выбранный при запуске. Сводка и состояние адаптера без передачи всей сетки.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "list_elements",
+      "description": "Страница активных КЭ со списками узлов, типами и номерами жёсткостей. Сохраняет исходные номера.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "selected_only": {
+            "default": false,
+            "type": "boolean"
+          },
+          "offset": {
+            "default": 0,
+            "description": "Смещение от начала списка",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "limit": {
+            "default": 20,
+            "description": "Размер страницы, до 50 записей",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "find_intersections",
+      "description": "Пересечения в 3D, наложения и другие узлы внутри двухузловых осей. Проверяйте coverage.complete.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "offset": {
+            "default": 0,
+            "description": "Смещение от начала списка",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "limit": {
+            "default": 20,
+            "description": "Размер страницы, до 50 записей",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "run_check",
+      "description": "Заново прочитать источник и проверить всю схему локально. Не вызывает решатель и не управляет окном.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "export_report",
+      "description": "Вернуть текст отчёта с первыми замечаниями, без записи на диск. Следующие страницы через uzel_issues.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "default": 20,
+            "description": "Размер страницы, до 50 записей",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "compare_scad_snapshot",
+      "description": "Сверить полный снимок JScript с сохранённым SPR, заданным пользователем при запуске через --reference.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    }
+  ]
+}

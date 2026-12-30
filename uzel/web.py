@@ -12,6 +12,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from .assistant import answer, options
+from .bridge import matching_metrics
 from .checks import Review, report
 from .model import MAX_BYTES, DEMO, parse, read
 
@@ -73,7 +74,11 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path != "/state":
                 return self.output(404, {"error": "Нет такой команды."})
             filename = server.path.name if server.review.mesh.meta.get("api_version") else None
-            self.output(200, dict(server.review.packet(), providers=options(), origin=server.path != DEMO, filename=filename))
+            metrics = server.metrics
+            if not metrics or metrics.get("started_ms") != server.review.mesh.meta.get("started_ms"):
+                metrics = matching_metrics(server.path, server.review)
+            self.output(200, dict(server.review.packet(), providers=options(), origin=server.path != DEMO,
+                                  filename=filename, bridge=metrics))
         except (json.JSONDecodeError, KeyError, TypeError, AttributeError, RecursionError, UnicodeError):
             self.output(400, {"error": "Неверный формат запроса."})
         except ValueError as exc:
@@ -81,9 +86,10 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class Panel(ThreadingHTTPServer):
-    def __init__(self, path, port=0):
+    def __init__(self, path, port=0, *, review=None, metrics=None):
         self.path = path
-        self.review = Review(read(path))
+        self.review = review if review is not None else Review(read(path))
+        self.metrics = metrics
         self.token = secrets.token_urlsafe(32)
         self.last_used = time.monotonic()
         super().__init__(("127.0.0.1", port), Handler)
