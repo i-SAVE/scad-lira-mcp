@@ -72,7 +72,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.output(200, {"text": report(server.review)})
             elif self.path != "/state":
                 return self.output(404, {"error": "Нет такой команды."})
-            self.output(200, dict(server.review.packet(), providers=options(), origin=server.path != DEMO))
+            filename = server.path.name if server.review.mesh.meta.get("api_version") else None
+            self.output(200, dict(server.review.packet(), providers=options(), origin=server.path != DEMO, filename=filename))
         except (json.JSONDecodeError, KeyError, TypeError, AttributeError, RecursionError, UnicodeError):
             self.output(400, {"error": "Неверный формат запроса."})
         except ValueError as exc:

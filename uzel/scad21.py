@@ -1,9 +1,10 @@
-"""Isolated Windows reader for the x64 SCAD Office 21.1.9.7 SDK.
+"""Read-only, isolated adapter for the documented SCAD Office 21.1.9.7 x64 ABI.
 
-The parent creates a private copy named model.spr. The child loads the vendor
-DLL from the installed program only. It has no project write calls.
+Normal reads always use a private copy. Only a separate, local diagnostic command
+can explicitly request a second read of the original path for comparison.
 """
 import ctypes as c
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,15 @@ import shutil
 import subprocess
 import sys
 import tempfile
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from uzel.mesh import MAX_PER_ELEMENT, Mesh, check_counts
+from uzel.diagnostics import diagnose_result, diagnostic
+
+VERSION = "21.1.9.7"
+SIGNATURE = b"*Schema*"
 
 
 class Activation(c.Structure):
@@ -32,21 +42,26 @@ def check_version(dll):
     version = c.WinDLL("version")
     size = version.GetFileVersionInfoSizeW(dll, None)
     if not size:
-        raise ValueError("SCADAPIX.dll not found")
+        raise ValueError(f"{Path(dll).name} not found or invalid")
     buf = c.create_string_buffer(size)
     info, length = c.POINTER(c.c_uint)(), c.c_uint()
     if not version.GetFileVersionInfoW(dll, 0, size, buf) or not version.VerQueryValueW(
         buf, "\\", c.byref(info), c.byref(length)
     ):
         raise ValueError("Missing version info")
-    if length.value < 16 or info[2] != (21 << 16 | 1) or info[3] != (9 << 16 | 7):
-        raise ValueError("Expected SCAD API 21.1.9.7")
+    if length.value < 16:
+        raise ValueError("Missing version data")
+    actual = f"{info[2] >> 16}.{info[2] & 65535}.{info[3] >> 16}.{info[3] & 65535}"
+    if actual != VERSION:
+        raise ValueError(f"SCAD_UNSUPPORTED_API. {Path(dll).name} {actual}, expected {VERSION}")
+    return actual
 
 
-def extract():
-    root = Path(r"C:\SCAD Soft\SCAD Office\64")
+def extract(filename=b"model.spr", *, probe=False):
+    root = Path(os.environ.get("UZEL_SCAD_BIN", r"C:\SCAD Soft\SCAD Office\64")).resolve()
     dll = str(root / "SCADAPIX.dll")
-    check_version(dll)
+    dll_version = check_version(dll)
+    exe_version = check_version(str(root / "SCADX.exe"))
     # Use the vendor application manifest to resolve VC90 CRT and MFC assemblies.
     # This activation lives only in the short-lived reader process.
     kernel = c.WinDLL("kernel32", use_last_error=True)
@@ -57,11 +72,13 @@ def extract():
     if ctx == c.c_void_p(-1).value or not kernel.ActivateActCtx(c.c_void_p(ctx), c.byref(cookie)):
         raise c.WinError(c.get_last_error())
     with os.add_dll_directory(root):
-        api = c.WinDLL(dll)
-        return collect(api, str(Path("model.spr").resolve()).encode("mbcs", "strict"))
+        data = collect(c.WinDLL(dll), filename, probe=probe)
+        meta = data if probe else data.meta
+        meta.update(api_version=dll_version, executable_version=exe_version)
+        return data
 
 
-def collect(api, filename):
+def collect(api, filename, *, probe=False):
     # Signatures from API/Include/{SCADAPIX,ScadApiSchema,ScadStructHelpAPI}.hxx.
     handle, num, code = c.c_void_p, c.c_uint, c.c_ushort
     ref = c.POINTER(num)
@@ -71,7 +88,9 @@ def collect(api, filename):
         "ApiGetQuantityNode": (num, handle), "ApiGetElemQuantity": (num, handle),
         "ApiGetQuantityLoad": (num, handle), "ApiIsNodeDeleted": (num, handle, num),
         "ApiIsElemDeleted": (num, handle, num), "ApiGetNode": (c.POINTER(Node), handle, num),
-        "ApiGetBound": (num, handle, num),
+        "ApiGetBound": (num, handle, num), "ApiGetQuantityRigid": (num, handle),
+        "ApiGetTypeSchema": (num, handle), "ApiGetTypeSystem": (num, handle),
+        "ApiGetQuantityPhrase": (num, handle), "ApiGetLastError": (code, handle),
         "ApiElemGetData": (code, handle, num, ref, ref, ref, c.POINTER(ref)),
     }
     for name, (returns, *args) in signatures.items():
@@ -85,51 +104,135 @@ def collect(api, filename):
     obj = handle()
     check(api.ApiCreate(c.byref(obj)))
     try:
-        check(api.ApiReadProject(obj, filename))
+        status = api.ApiReadProject(obj, filename)
+        last_error = api.ApiGetLastError(obj)
+        if status or last_error:
+            raise ValueError(f"ApiReadProject={status}, ApiGetLastError={last_error}")
         nn, ne = api.ApiGetQuantityNode(obj), api.ApiGetElemQuantity(obj)
-        if max(nn, ne) > 100_000:
-            raise ValueError("Too many objects")
-        nodes, elements = [], []
+        check_counts(nn, ne)
+        schema = api.ApiGetTypeSchema(obj)
+        result = Mesh("ФОРУМ" if schema == 2 else "SCAD++", raw_nodes=nn, raw_elements=ne,
+                      load_cases=api.ApiGetQuantityLoad(obj), rigidities=api.ApiGetQuantityRigid(obj),
+                      schema=schema, system=api.ApiGetTypeSystem(obj), messages=api.ApiGetQuantityPhrase(obj),
+                      adapter=f"SCAD API {VERSION}", api_version=VERSION, read_code=status, last_error=last_error)
+        if probe:
+            result.meta["active_nodes"] = sum(not api.ApiIsNodeDeleted(obj, i) for i in range(1, nn + 1))
+            result.meta["active_elements"] = sum(not api.ApiIsElemDeleted(obj, i) for i in range(1, ne + 1))
+            return result.meta
         for i in range(1, nn + 1):
             if api.ApiIsNodeDeleted(obj, i):
                 continue
             n = api.ApiGetNode(obj, i).contents
-            nodes.append({"id": i, "xyz": [n.x, n.y, n.z], "bound": api.ApiGetBound(obj, i)})
+            result.add_node(i, n.x, n.y, n.z, api.ApiGetBound(obj, i))
+        typ, rigidity, count, ids = num(), num(), num(), ref()
+        buffers = (c.byref(typ), c.byref(rigidity), c.byref(count), c.byref(ids))
         for i in range(1, ne + 1):
             if api.ApiIsElemDeleted(obj, i):
                 continue
-            typ, rigidity, count, ids = num(), num(), num(), ref()
-            check(api.ApiElemGetData(obj, i, c.byref(typ), c.byref(rigidity),
-                                     c.byref(count), c.byref(ids)))
-            if not ids or not 1 <= count.value <= 128:
-                raise ValueError("Invalid element")
-            elements.append({"id": i, "type": typ.value, "rigidity": rigidity.value, "nodes": ids[:count.value]})
-        return {"source": "SCAD++", "units": "m", "nodes": nodes, "elements": elements,
-                "load_cases": api.ApiGetQuantityLoad(obj)}
+            check(api.ApiElemGetData(obj, i, *buffers))
+            if not ids or not 1 <= count.value <= MAX_PER_ELEMENT:
+                raise ValueError(f"Invalid node count, element {i}")
+            result.add_element(i, typ.value, rigidity.value, ids[:count.value])
+        return result
     finally:
         api.ApiRelease(c.byref(obj))
 
 
-def read_spr(path):
+def sha256(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def _run(work, suffix, *, probe=False, original=None):
     if os.name != "nt" or c.sizeof(c.c_void_p) != 8:
-        raise ValueError("Для SPR нужны Windows, Python x64 и SCAD Office 21.1.9.7.")
+        raise ValueError("Для SPR и OPR нужны Windows, Python x64 и SCAD Office 21.1.9.7.")
+    args = [sys.executable, "-I", str(Path(__file__).resolve()), suffix]
+    if probe:
+        args.append("--probe")
+        if original is not None:
+            args.append(str(original.resolve()))
     try:
-        with tempfile.TemporaryDirectory(prefix="uzel-") as work:
-            shutil.copyfile(path, Path(work) / "model.spr")
-            result = subprocess.run([sys.executable, "-I", str(Path(__file__).resolve())],
-                                    cwd=work, capture_output=True, timeout=40,
-                                    creationflags=subprocess.CREATE_NO_WINDOW)
+        result = subprocess.run(args, cwd=work, capture_output=True, timeout=180,
+                                creationflags=subprocess.CREATE_NO_WINDOW)
     except subprocess.TimeoutExpired as exc:
-        raise ValueError("SCAD API не ответил за 40 с. Используйте кнопку «Узел» в SCAD++.") from exc
+        raise ValueError("SCAD_API_TIMEOUT. SCAD API не ответил за 180 с. Используйте кнопку «Узел» в SCAD++.") from exc
     if result.returncode:
-        reason = result.stderr.decode("ascii", "ignore").strip()[-100:]
-        raise ValueError(f"Не удалось прочитать SPR через SCAD Office 21.1.9.7. {reason}")
-    return result.stdout
+        reason = result.stderr.decode("ascii", "ignore").strip()[-150:]
+        raise ValueError("SCAD_READ_ERROR. Проверьте проект в SCAD++, версию 21.1.9.7 и UZEL_SCAD_BIN. "
+                         f"Можно открыть снимок через кнопку «Узел». {reason or result.returncode}")
+    if probe:
+        try:
+            return json.loads(result.stdout)
+        except (ValueError, UnicodeError) as exc:
+            raise ValueError("SCAD_READ_ERROR. Ответ процесса диагностики повреждён.") from exc
+
+
+def _copy(path, work):
+    suffix = path.suffix.lower()
+    if suffix not in (".spr", ".opr"):
+        raise ValueError("Ожидался файл SPR или OPR.")
+    copy = work / ("model" + suffix)
+    shutil.copyfile(path, copy)
+    with copy.open("rb") as f:
+        if f.read(len(SIGNATURE)) != SIGNATURE:
+            raise ValueError("SCAD_UNSUPPORTED_HEADER. Не найден бинарный заголовок *Schema*. "
+                             "Проверьте тип проекта или откройте его в SCAD++ и используйте «Узел».")
+    digest = sha256(copy)
+    if sha256(path) != digest:
+        raise ValueError("SCAD_FILE_CHANGED. Файл изменился во время чтения. Повторите открытие.")
+    return suffix, digest
+
+
+def read_spr(path):
+    with tempfile.TemporaryDirectory(prefix="uzel-") as directory:
+        work = Path(directory)
+        suffix, digest = _copy(path, work)
+        _run(work, suffix)
+        mesh = Mesh.load_ipc(work / "data.bin")
+        mesh.digest = digest
+        mesh.meta["file_bytes"] = (work / ("model" + suffix)).stat().st_size
+        mesh.meta["diagnostic"] = diagnostic(mesh.meta, len(mesh.nid), len(mesh.eid))
+        return mesh
+
+
+def diagnose(path, *, probe_original=False):
+    """Report only technical metadata on stdout. No paths or SCAD message text."""
+    with tempfile.TemporaryDirectory(prefix="uzel-") as directory:
+        work = Path(directory)
+        suffix, digest = _copy(path, work)
+        copy = work / ("model" + suffix)
+        counts = _run(work, suffix, probe=True)
+        report = {"signature": SIGNATURE.decode("ascii"), "file_bytes": copy.stat().st_size,
+                  "sha256": digest, "api_version": counts["api_version"],
+                  "executable_version": counts.get("executable_version"), "copy": counts}
+        if probe_original:
+            report["original"] = _run(work, suffix, probe=True, original=path)
+            report["same_read"] = report["original"] == report["copy"]
+        report["unchanged"] = sha256(copy) == digest == sha256(path)
+        if not report["unchanged"]:
+            raise ValueError("SCAD_FILE_CHANGED. Контрольные суммы отличаются. Повторите диагностику.")
+        report["diagnostic"] = diagnose_result(report)
+        report["status"] = "unavailable" if report["diagnostic"] else "readable"
+        return report
 
 
 if __name__ == "__main__":
     try:
-        print(json.dumps(extract(), allow_nan=False, separators=(",", ":")))
-    except (OSError, ValueError, AttributeError) as error:
+        if len(sys.argv) not in (2, 3, 4) or sys.argv[1] not in (".spr", ".opr"):
+            raise ValueError("Expected project type")
+        probe = len(sys.argv) > 2
+        if probe and sys.argv[2] != "--probe":
+            raise ValueError("Expected --probe")
+        name = ("model" + sys.argv[1]).encode("ascii")
+        if len(sys.argv) == 4:
+            name = sys.argv[3].encode("mbcs", "strict")
+            if name.decode("mbcs") != sys.argv[3]:
+                raise ValueError("Original path cannot be represented in the Windows code page")
+        result = extract(name, probe=probe)
+        if probe:
+            print(json.dumps(result, ensure_ascii=True))
+        else:
+            result.save_ipc(Path("data.bin"))
+    except (OSError, ValueError, AttributeError, OverflowError) as error:
         print(ascii(str(error)), file=sys.stderr)
         sys.exit(1)

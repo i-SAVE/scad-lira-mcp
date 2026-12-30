@@ -15,3 +15,14 @@ dist/
 .vscode/
 .idea/
 tmp/
+*.opr
+*.OPR
+*.SPR
+*.LIR
+*.bak
+*.tmp
+*.bin
+*.scad
+snapshot*.json
+UzelFEM/
+.uzel/

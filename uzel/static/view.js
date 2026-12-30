@@ -93,10 +93,20 @@ class FrameView {
       l=Math.min(l,p.x); r=Math.max(r,p.x); t=Math.min(t,p.y); b=Math.max(b,p.y);
       this.points.set(id,p);
     }
+    const outlines=(this.data.model.outlines||[]).map(line=>line.map(rotate));
+    for (const line of outlines) for (const p of line) {
+      l=Math.min(l,p.x); r=Math.max(r,p.x); t=Math.min(t,p.y); b=Math.max(b,p.y);
+    }
     const scale=this.zoom*Math.min((w*(small?.68:.75))/Math.max(r-l,.01),
       (h*(small?.68:.70))/Math.max(b-t,.01));
     const fit=p=>({x:(p.x-(l+r)/2)*scale+w*.49,y:(p.y-(b+t)/2)*scale+h*(small?.552:.495),d:p.d});
     for (const [id,p] of this.points) this.points.set(id,fit(p));
+    c.beginPath();
+    for(const shape of outlines) shape.forEach((v,i)=>{
+      const p=fit(v);
+      if(i) c.lineTo(p.x,p.y); else c.moveTo(p.x,p.y);
+    });
+    c.strokeStyle="rgba(31,41,55,.38)"; c.lineWidth=.85; c.stroke();
     const line=(a,b,color,width)=>{
       c.strokeStyle=color; c.lineWidth=width; c.beginPath(); c.moveTo(a.x,a.y); c.lineTo(b.x,b.y); c.stroke();
     };
@@ -155,7 +165,7 @@ class FrameView {
     if (this.marks && !this.numbers) {
       for (const issue of this.data.issues.slice(0,small?4:12)) {
         const elem=issue.elements[0],id=elem||issue.nodes[0],kind=elem?"elements":"nodes";
-        const nodes=elem?this.elements.get(id).nodes:[id];
+        const nodes=elem?(this.elements.get(id)?.nodes||[]):[id];
         const pts=nodes.map(i=>this.points.get(i)).filter(Boolean);
         if (!pts.length) continue;
         const p={x:pts.reduce((s,n)=>s+n.x,0)/pts.length, y:pts.reduce((s,n)=>s+n.y,0)/pts.length};

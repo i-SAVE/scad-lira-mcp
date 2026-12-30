@@ -1,13 +1,16 @@
 """Official MCP Python SDK 2.x over stdio. The host chooses the file, never the model."""
 
 from pathlib import Path
+from threading import Lock
 from typing import Annotated, Any, Literal
 
 from mcp.server import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from .checks import Review
+from .diagnostics import describe
 from .model import read
 
 Kind = Literal["nodes", "elements"]
@@ -18,55 +21,54 @@ READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempot
                             open_world_hint=False)
 
 
-def page(items, offset, limit):
-    end = offset + limit
-    return {"items": items[offset:end], "total_count": len(items), "has_more": end < len(items),
-            "next_offset": end if end < len(items) else None}
-
-
 def build(path: Path):
     server = MCPServer("uzel_mcp", version="0.1.0", instructions=(
         "Контроль снимка расчётной схемы. Сначала проверьте источник. Координаты в метрах. "
+        "При status=unavailable сообщите diagnostic и остановите проверку. "
         "Не выдавайте замечания за результаты расчёта. Проект не меняется."))
     cached = None
     stamp = None
+    lock = Lock()
 
-    def current():
+    def current(*, require_geometry=True):
         nonlocal cached, stamp
-        try:
-            st = path.stat()
-        except OSError as exc:
-            raise ValueError("Нет снимка. Нажмите кнопку «Узел» в SCAD++ или проверьте --model.") from exc
-        version = st.st_mtime_ns, st.st_size, st.st_ino
-        if stamp != version:
-            cached = Review(read(path))
-            stamp = version
-        return cached
+        with lock:
+            try:
+                st = path.stat()
+                version = st.st_mtime_ns, st.st_size, st.st_ino
+                if stamp != version:
+                    cached = Review(read(path))
+                    stamp = version
+            except OSError as exc:
+                raise ToolError("Нет снимка. Нажмите кнопку «Узел» в SCAD++ или проверьте --model.") from exc
+            except ValueError as exc:
+                raise ToolError(str(exc)) from exc
+            if require_geometry and cached.diagnostic:
+                raise ToolError(describe(cached.diagnostic))
+            return cached
 
     @server.tool(annotations=READ_ONLY)
     def uzel_summary() -> dict[str, Any]:
         """Источник, число узлов, КЭ, связей, загружений и замечаний снимка."""
-        return current().summary()
+        return current(require_geometry=False).summary()
 
     @server.tool(annotations=READ_ONLY)
     def uzel_objects(kind: Kind, selected_only: bool = False, offset: Offset = 0, limit: Limit = 20) -> dict[str, Any]:
         """Список узлов или КЭ. selected_only ограничивает выдачу выделением в SCAD++."""
-        review = current()
-        rows = review.data[kind]
-        if selected_only:
-            ids = set(review.data["selection"][kind])
-            rows = [r for r in rows if r["id"] in ids]
-        return page(rows, offset, limit)
+        return current().objects(kind, selected_only, offset, limit)
 
     @server.tool(annotations=READ_ONLY)
     def uzel_inspect(kind: Kind, number: Identifier) -> dict[str, Any]:
         """Узел с первыми 100 смежными КЭ или элемент с координатами и длиной по двум узлам."""
-        return current().detail(kind, number)
+        try:
+            return current().detail(kind, number)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
 
     @server.tool(annotations=READ_ONLY)
     def uzel_issues(offset: Offset = 0, limit: Limit = 20) -> dict[str, Any]:
-        """Замечания и следующие шаги для инженера. До 5000 записей, полные счётчики в summary."""
+        """Замечания и следующие шаги для инженера. Полные счётчики в summary."""
         review = current()
-        return dict(page(review.issues, offset, limit), detected=review.counts.total(), notes=review.notes)
+        return dict(review.issues.page(offset, limit), notes=review.notes)
 
     return server

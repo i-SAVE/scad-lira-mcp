@@ -40,3 +40,17 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
                 snapshot.write_text(json.dumps(data), encoding="utf-8")
                 selected = await call("objects", kind="nodes", selected_only=True)
                 self.assertEqual(selected["items"][0]["id"], 37)
+                # The host can replace a valid snapshot with an empty one.
+                snapshot.write_text(json.dumps({"units": "m", "source": "SCAD++", "load_cases": 0,
+                                                "nodes": [], "elements": []}), encoding="utf-8")
+                summary = await call("summary")
+                self.assertEqual(summary["status"], "unavailable")
+                self.assertIsNone(summary["issue_count"])
+                self.assertEqual(summary["diagnostic"]["code"], "SCAD_EMPTY_SCHEMA")
+                for name, args in (("issues", {}), ("objects", {"kind": "nodes"}),
+                                   ("inspect", {"kind": "elements", "number": 1})):
+                    result = await client.call_tool("uzel_" + name, args)
+                    self.assertTrue(result.is_error)
+                    self.assertIn("SCAD_EMPTY_SCHEMA", result.content[0].text)
+                snapshot.write_bytes(DEMO.read_bytes())
+                self.assertEqual((await call("summary"))["status"], "checked")

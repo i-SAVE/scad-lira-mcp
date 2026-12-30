@@ -70,7 +70,7 @@ function select(focus) {
     const {id,kind}=focus, node=kind==="nodes";
     const item=node?view.nodes.get(id):view.elements.get(id);
     const name=(node?"Узел ":"КЭ ")+id;
-    const desc=node?"XYZ ("+item.xyz.join(", ")+") м":
+    const desc=!item?"Вне обзорного вида. Подробности доступны по номеру.":node?"XYZ ("+item.xyz.join(", ")+") м":
       "Тип "+item.type+" · Узлы "+item.nodes.join(", ")+" · Жёсткость "+(item.rigidity||"не задана");
     obj.querySelector("span").textContent=name+" · "+desc;
     chip.textContent=name+"  ×";
@@ -97,10 +97,6 @@ function renderIssues() {
     const focus=i.elements.length?{id:i.elements[0],kind:"elements"}:{id:i.nodes[0],kind:"nodes"};
     btn.onclick=()=>select(row.classList.contains("active")?null:focus);
     explain.onclick=()=>{
-      if(config.provider!=="local" && !config.share) {
-        warn("Для разбора замечания выберите локальный режим или разрешите передачу данных схемы в настройках.");
-        return;
-      }
       ask("Разбери замечание «"+i.title+"» для "+label(i)+". Что проверить?");
     };
     row.append(btn,action);
@@ -127,7 +123,7 @@ function resetChat() {
 }
 function suggestions() {
   $("#suggestions").replaceChildren();
-  const questions=["Где опоры?", "Как подключить SCAD?"];
+  const questions=packet.summary.diagnostic?["Почему проверка не выполнена?"]:["Где опоры?", "Как подключить SCAD?"];
   if(packet.summary.selected.nodes+packet.summary.selected.elements) questions.unshift("Что выделено?");
   else if(packet.issues.length) questions.unshift("Проверь схему");
   for (const q of questions) {
@@ -136,16 +132,29 @@ function suggestions() {
 }
 function load(data,name) {
   packet=data; const s=data.summary;
-  $("#name").textContent=name || (s.source==="Демо"?"Двухэтажная рама":"Снимок схемы");
+  $("#name").textContent=name || data.filename || (s.source==="Демо"?"Двухэтажная рама":"Снимок схемы");
   $("#name").title=$("#name").textContent;
   $("#source").textContent=s.source;
   $("#stats").textContent=plural(s.nodes,"узел","узла","узлов")+"  ·  "+s.elements+" КЭ  ·  м";
-  $("#total").textContent=s.issue_count;
-  $("#result").textContent=!s.nodes?"Нет геометрии для проверки":
+  $("#total").textContent=s.issue_count??"—";
+  $("#phase").textContent=(s.diagnostic?"Диагностика чтения":"Проверка схемы")+
+    (data.filename?" · "+data.filename:"");
+  $("#result").textContent=s.diagnostic?"Проверка не выполнена":
+    s.status==="partial"?"Проверка выполнена частично":
     s.issue_count?plural(s.issue_count,"замечание","замечания","замечаний"):"Замечаний по этим правилам нет";
-  $("#notes").textContent=[...s.notes,s.notice].join(" ");
+  const notes=s.diagnostic?[s.diagnostic.advice]:[...s.notes];
+  $("#read-details").hidden=!s.diagnostic;
+  $("#read-details").open=false;
+  $("#read-facts").textContent=s.diagnostic?[s.diagnostic.code,...s.diagnostic.details].join("\n"):"";
+  if(data.model.partial) notes.push("Показан обзор схемы. Проверки используют все активные записи.");
+  if(s.raw_nodes!==s.nodes || s.raw_elements!==s.elements)
+    notes.push("Всего записей с учётом удалённых — узлов "+s.raw_nodes+", элементов "+s.raw_elements+".");
+  if(data.issues.length < s.issue_count) notes.push("В панели первые "+data.issues.length+" замечаний. Подробности в отчёте.");
+  if(!s.diagnostic) notes.push(s.notice);
+  $("#notes").textContent=notes.join(" ");
   $("#refresh").hidden=!packet.origin;
-  $("#numbers").disabled=s.nodes>800;
+  for(const id of ["projection","marks","in","out","reset"]) $("#"+id).disabled=!!s.diagnostic;
+  $("#numbers").disabled=!!s.diagnostic||s.nodes>800;
   $("#numbers").setAttribute("aria-pressed","false");
   $("#marks").setAttribute("aria-pressed","true");
   view.numbers=false;view.marks=true;
@@ -177,7 +186,7 @@ function busy(value) {
 }
 function bubble(role, text) {
   const msg=elem("div","msg "+role,text);
-  msg.dataset.sender=config.provider==="local"?"Узел":packet.providers[config.provider].title;
+  msg.dataset.sender=!config.share||packet.summary.diagnostic?"Узел":packet.providers[config.provider].title;
   $("#messages").append(msg);
   $(".scroll").scrollTop=$(".scroll").scrollHeight;
   return msg;
@@ -228,7 +237,7 @@ $("#configure").onsubmit=e=>{
   $("#provider span").textContent=local?"Локально":packet.providers[provider].title;
   $("#provider").classList.toggle("cloud",!local);
   $("#privacy").textContent=local?"Локальные команды · без обращения к ИИ":
-    (config.share?"В API уйдут диалог и данные схемы":"В API уйдёт только диалог");
+    (config.share?"В API уйдут диалог и данные схемы":"Приватный режим · ответы локально");
   $("#config").close();resetChat();
 };
 $("#config").onclose=()=>$("#secret").value="";

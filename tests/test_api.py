@@ -12,6 +12,17 @@ from uzel.web import Panel
 
 
 class ProviderTests(unittest.TestCase):
+    @patch("uzel.assistant.send")
+    def test_private_question_and_history_never_leave_the_process(self, send):
+        review = Review(read(DEMO))
+        for flag in (False, None, "true", 1):
+            body = {"provider": "openai", "share": flag, "model": "example", "text": "КЭ 17",
+                    "history": [{"role": "user", "content": "Узел 37 без элементов"}]}
+            result = answer(review, body)
+            self.assertIn("КЭ 17", result)
+            self.assertIn("Не задана жёсткость", result)
+        send.assert_not_called()
+
     @patch.dict(os.environ, {"DASHSCOPE_BASE_URL": "https://example.invalid/v1", "OPENAI_API_KEY": "test-key"})
     @patch("uzel.assistant.http.client.HTTPSConnection")
     def test_adapters_and_consent(self, https):
@@ -25,8 +36,13 @@ class ProviderTests(unittest.TestCase):
                 {"content": [{"type": "text", "text": "OK"}]} if claude else
                 {"choices": [{"message": {"content": "OK"}}]})
             for share in (False, True):
+                https.reset_mock()
                 result = answer(review, {"provider": provider, "text": "Вопрос", "key": "dummy",
                                        "model": "demo", "focus": {"kind": "nodes", "id": 38}, "share": share})
+                if not share:
+                    https.assert_not_called()
+                    self.assertIn("локальные", result)
+                    continue
                 self.assertEqual(result, "OK")
                 method, url, data, headers = https.return_value.request.call_args.args
                 self.assertEqual(method, "POST")
@@ -86,6 +102,18 @@ class WebTests(unittest.TestCase):
     def test_origin(self):
         for h in [{"X-Uzel": ""}, {"Origin": "http://example.org"}, {"Host": "example.org"}]:
             self.assertEqual(self.post("/state", **h)[0], 403)
+
+    def test_empty_snapshot_in_browser_and_report(self):
+        raw = json.dumps({"source": "SCAD++", "units": "m", "nodes": [], "elements": [], "load_cases": 0})
+        try:
+            status, state = self.post("/import", raw, **{"X-Format": ".json"})
+            self.assertEqual(status, 200)
+            self.assertEqual(state["summary"]["diagnostic"]["code"], "SCAD_EMPTY_SCHEMA")
+            self.assertIsNone(self.post("/state")[1]["summary"]["issue_count"])
+            self.assertIn("Проверка не выполнена", self.post("/report")[1]["text"])
+            self.assertIn("SCAD_EMPTY_SCHEMA", self.post("/chat", json.dumps({"text": "Проверь схему"}))[1]["text"])
+        finally:
+            self.post("/demo")
 
     def test_ui_routes(self):
         self.assertEqual(self.post("/state")[1]["summary"]["issue_count"], 3)

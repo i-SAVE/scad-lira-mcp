@@ -6,6 +6,7 @@ import os
 import re
 from pathlib import Path
 
+# Browser uploads and old JScript snapshots. Native SPR/OPR reads use compact columns.
 MAX_BYTES = 16 * 1024 * 1024
 MAX_OBJECTS = 100_000
 DEMO = Path(__file__).with_name("demo.json")
@@ -144,9 +145,9 @@ def parse(raw: bytes, suffix: str):
 
 def read(path: Path):
     try:
-        if path.suffix.lower() == ".spr":
+        if path.suffix.lower() in (".spr", ".opr"):
             from .scad21 import read_spr
-            return parse(read_spr(path), ".json")
+            return read_spr(path)
         with path.open("rb") as stream:
             return parse(stream.read(MAX_BYTES + 1), path.suffix)
     except OSError as exc:

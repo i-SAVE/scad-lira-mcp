@@ -54,11 +54,15 @@
       </div>
       <div class="scroll">
         <section id="review">
-          <div class="eyebrow"><span data-icon="check"></span> Проверка схемы</div>
-          <h3 id="result">Читаю снимок…</h3>
+          <div class="eyebrow" id="phase">Чтение схемы</div>
+          <h3 id="result" aria-live="polite">Читаю снимок…</h3>
           <div id="issues"></div>
           <button id="more" hidden>Ещё замечания</button>
           <p id="notes"></p>
+          <details id="read-details" hidden>
+            <summary>Данные чтения</summary>
+            <p id="read-facts"></p>
+          </details>
         </section>
         <div id="messages" role="log" aria-live="polite"></div>
         <div id="suggestions"></div>
@@ -86,8 +90,8 @@
         <label>Ключ API<input id="secret" type="password" maxlength="2000" autocomplete="off"></label>
         <p id="keynote"></p>
         <p id="address"></p>
-        <label class="checkbox"><input type="checkbox" id="share">Прикладывать данные схемы</label>
-        <p>Провайдер получит вопрос и до 6 предыдущих реплик этого диалога. С галочкой добавятся сводка, первые 12 замечаний и данные выбранного объекта, включая координаты. Файл целиком не передаётся.</p>
+        <label class="checkbox"><input type="checkbox" id="share">Разрешить передачу диалога и данных схемы</label>
+        <p>Без разрешения ответы формируются локально. При включении провайдер получит вопрос, до 6 реплик, сводку, первые 12 замечаний и данные выбранного объекта, включая координаты.</p>
       </div>
       <p id="offline">Проверки, сведения об узлах, КЭ и опорах работают без интернета и ключей API. Для свободного диалога выберите провайдера.</p>
       <button class="primary apply">Применить и начать новый диалог</button>

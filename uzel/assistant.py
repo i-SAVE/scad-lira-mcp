@@ -7,6 +7,7 @@ import re
 from urllib.parse import urlsplit
 
 from .checks import DISCLAIMER, label
+from .diagnostics import describe
 
 PROVIDERS = {
     "local": ("Локальные проверки", "", "", ""),
@@ -38,6 +39,8 @@ def options():
 
 
 def local_answer(review, text, focus):
+    if review.diagnostic:
+        return describe(review.diagnostic)
     q = text.lower().replace("ё", "е")
     s = review.summary()
     match = re.search(r"(уз(?:ел|ла|лу|ле|лы)|кэ|элемент[ауе]?)\s*№?\s*(\d{1,10})", q)
@@ -56,7 +59,7 @@ def local_answer(review, text, focus):
                       f"Номер жёсткости — {detail['rigidity'] or 'не задан'}.")
             if detail["length_m"] is not None:
                 answer += f" Длина по узлам {detail['length_m']:.5g} м."
-        for item in [i for i in review.issues if key in i[kind]][:5]:
+        for item in review.issues.for_object(kind, key):
             answer += f"\n\n{item['title']} ({label(item)}). {item['action']}"
         return answer
     if "выдел" in q:
@@ -67,8 +70,13 @@ def local_answer(review, text, focus):
     if "опор" in q or "связи" in q:
         if s["restrained"] is None:
             return "В снимке не хватает данных об узловых связях."
-        ids = [n["id"] for n in review.nodes.values() if n["bound"]]
-        return f"Узлов с ненулевой маской связей — {len(ids)}. Первые номера — {ids[:40]}.\nЭто не проверка устойчивости."
+        ids = []
+        for i, mask in enumerate(review.mesh.bound):
+            if mask:
+                ids.append(review.mesh.nid[i])
+                if len(ids) == 40:
+                    break
+        return f"Узлов с ненулевой маской связей — {s['restrained']}. Первые номера — {ids}.\nЭто не проверка устойчивости."
     if any(w in q for w in ("подключ", "настрой", "настрои", "экспорт", "кнопк")):
         return ("В режиме задания исходных данных SCAD++ откройте «Вид → Панели инструментов → Расширения». "
                 "Нажмите «Обновить», затем «Узел». Для ЛИРА откройте TXT с явными записями в метрах. "
@@ -132,7 +140,8 @@ def answer(review, body):
         raise ValueError("Выберите провайдера и задайте вопрос до 4000 символов.")
     selected = body.get("focus")
     focus = (selected["kind"], selected["id"]) if selected else None
-    if provider == "local":
+    # A user question or prior reply may itself contain sensitive model details.
+    if provider == "local" or body.get("share") is not True or review.diagnostic:
         return local_answer(review, text, focus)
     model = body.get("model", "").strip()
     if not 1 <= len(model) <= 150:
@@ -141,12 +150,10 @@ def answer(review, body):
     if not base:
         raise ValueError("Задайте DASHSCOPE_BASE_URL из кабинета Model Studio и перезапустите панель.")
     key = body.get("key", "").strip() or os.getenv(PROVIDERS[provider][3], "")
-    prompt = INSTRUCTIONS
-    if body.get("share") is True:
-        context = {"summary": review.summary(), "issues": review.issues[:12]}
-        if focus:
-            context["focus"] = {"kind": focus[0], **review.detail(*focus)}
-        prompt += "\nКонтекст в метрах\n" + json.dumps(context, ensure_ascii=False)
+    context = {"summary": review.summary(), "issues": review.issues[:12]}
+    if focus:
+        context["focus"] = {"kind": focus[0], **review.detail(*focus)}
+    prompt = INSTRUCTIONS + "\nКонтекст в метрах\n" + json.dumps(context, ensure_ascii=False)
     messages = [{"role": m["role"], "content": m["content"][:4000]} for m in body.get("history", [])[-6:]
                 if m["role"] in ("user", "assistant") and isinstance(m["content"], str)]
     messages.append({"role": "user", "content": text})
