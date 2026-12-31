@@ -23,6 +23,14 @@ var model = {
     GetQuantityNode:function(){ return Number(sizes[0]); },
     GetQuantityElem:function(){ return Number(sizes[1]); },
     GetQuantityLoading:function(){ return Number(sizes[2]); },
+    GetQuantityGroupElem:function(){return 1;},
+    GetGroupElem:function(i,g) {
+        if (i != 1) throw new Error("Unknown group");
+        g.Text = "\u041A\u042D \"1\"";
+        g.QuantityElem = 2;
+        g.ListElem = {toArray:function(){return [1,2];}};
+        return null;
+    },
     GetNode:function(i,n) {
         var row = nodeTable.ReadLine().split(" ");
         if (row[0] == "-") { n.Flag = 128; return null; }

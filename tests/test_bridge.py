@@ -215,7 +215,30 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(metrics["selected"], {"nodes": 1, "elements": 1})
         self.assertGreaterEqual(metrics["through_check_ms"], metrics["export_ms"])
         self.assertFalse(self.normal.exists())
+        self.assertEqual(metrics["groups"], 1)
+        group = read(self.test).tables["group_elem/1"]
+        self.assertEqual(group["attrs"]["name"], 'КЭ "1"')
+        self.assertEqual(group["ids"], [1, 2])
         self.assertEqual(Review(read(self.test)).detail("elements", 2)["length_m"], 2)
+
+    def test_group_table_is_validated_and_not_in_ordinary_context(self):
+        data = fixture()
+        completed = data.pop("completed")
+        data["groups"] = [{"id": 1, "name": "private label", "count": 3, "runs": [[1, 2], [1, 1]]}]
+        data["completed"] = dict(completed, groups=1, groups_ms=2)
+        self.tmp.write_bytes(encode(data))
+        mesh = read_snapshot(self.tmp)
+        self.assertEqual(mesh.tables["group_elem/1"]["ids"], [1, 2, 1])
+        self.assertNotIn("private label", json.dumps(Review(mesh).summary()))
+        for change in ({"count": 2}, {"id": 2}, {"name": False}, {"runs": [[2, 1]]},
+                       {"runs": [[1, 1000000000]]}, {"count": False}):
+            group = dict(data["groups"][0], **change)
+            self.tmp.write_bytes(encode(dict(data, groups=[group])))
+            with self.assertRaises(ValueError):
+                read_snapshot(self.tmp)
+        self.tmp.write_bytes(encode(dict(data, groups=[])))
+        with self.assertRaises(ValueError):
+            read_snapshot(self.tmp)
 
 
 @unittest.skipUnless(os.name == "nt" and os.getenv("UZEL_TEST_SNAPSHOT") and os.getenv("UZEL_TEST_LARGE"),

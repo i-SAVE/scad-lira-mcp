@@ -1,0 +1,776 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Узел · Проверка схемы</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 26L16 5L28 26Z M10 15H22L16 26Z' fill='white' stroke='%231F2937' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root{
+  color-scheme:light;--ink:#1F2937;--paper:#fff;--active:#2563EB;--line:#E5E7EB;
+  --secondary:rgb(31 41 55 / 70%);--wash:rgb(31 41 55 / 4.5%);--pad:20px;
+  font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI",Arial,sans-serif;
+  color:var(--ink);background:var(--paper);font-synthesis:none;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body,h1,h2,h3,p,ol,ul,figure,dl,dd{margin:0}
+button,a,input,select,textarea{font:inherit;color:inherit}
+button,a{border:0;background:none;cursor:pointer;text-decoration:none;padding:0;touch-action:manipulation}
+button,a,.row,.brand{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+button,a{min-height:34px;padding:5px 10px;border-radius:10px;font-weight:500;transition:background .15s,opacity .15s}
+button:hover,a:hover{background:var(--wash)}
+button:disabled,button:disabled:hover{opacity:.42;cursor:default;background:none}
+button:active:not(:disabled),a:active{background:rgb(31 41 55 / 9%)}
+:focus-visible{outline:2px solid var(--active);outline-offset:2px}
+.primary,.primary:hover,.primary:active:not(:disabled){background:var(--ink);color:var(--paper);padding:8px 15px}
+.primary:hover,.primary:active:not(:disabled){opacity:.87}
+.ico{padding:0;width:34px;flex-shrink:0}
+svg{display:block;flex-shrink:0}
+.icon{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+h1,h2,h3,.brand{font-weight:620;letter-spacing:-.025em;line-height:1.25}
+h1{font-size:20px}
+h2{font-size:17px}
+h3{font-size:15px}
+.small,small,dt{font-size:12px;line-height:1.48;color:var(--secondary)}
+.mono,time,dd{font:13px/1.45 ui-monospace,"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-variant-numeric:tabular-nums}
+.wrap{overflow-wrap:anywhere;white-space:pre-wrap}
+.grow{flex:1}
+#shell{max-width:396px;min-width:0;margin-inline:auto;display:flex;flex-direction:column;height:100vh;height:100dvh;position:relative}
+header{height:60px;display:flex;align-items:center;padding:0 calc(var(--pad) - 6px) 0 var(--pad);gap:3px;flex:none}
+.brand{font-size:19px;gap:9px;letter-spacing:-.035em}
+.brand svg{height:26px;width:26px}
+#product{margin-left:7px;padding-left:10px;border-left:1px solid var(--line);font-size:12px;color:var(--secondary)}
+main{flex:1;overflow:auto;overscroll-behavior:contain;padding:7px var(--pad) 16px;scrollbar-width:thin}
+#subject{display:flex;align-items:center;justify-content:space-between;margin:0 0 20px;gap:10px}
+#subject>div{min-width:0}
+#title{text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+#counts{margin-top:5px;color:var(--secondary);font-size:12px}
+#details{color:var(--secondary);margin-right:-6px}
+.section-title{font-size:12px;color:var(--secondary);font-weight:500;letter-spacing:0;margin:0 0 8px}
+#timeline{list-style:none;padding:0;display:grid;gap:10px;margin-bottom:19px}
+#timeline li{display:flex;align-items:center;gap:10px;font-size:13px;position:relative}
+#timeline li::before{content:"";position:absolute;left:8px;top:-14px;height:15px;border-left:1px solid var(--line)}
+#timeline li:first-child::before{display:none}
+#timeline .marker{display:grid;place-items:center;flex:none;position:relative;width:17px;height:17px;
+  border-radius:50%;border:1px solid rgb(31 41 55 / 24%);background:var(--paper)}
+.marker svg{width:11px;height:11px;stroke-width:2.5}
+#timeline .live{color:var(--active);font-weight:550}
+#timeline .live .marker{background:rgb(37 99 235 / 10%);border:none}
+.live .marker::after{content:"";background:var(--active);height:7px;width:7px;border-radius:50%}
+time{font-size:12px;color:var(--secondary);margin-left:auto}
+.card{border:1px solid var(--line);border-radius:19px;padding:17px 16px 13px;
+  box-shadow:0 2px 6px rgb(31 41 55 / 3%);margin-bottom:12px}
+.card:last-child{margin-bottom:0}
+.card .caption{margin-top:4px;color:var(--secondary);font-size:13px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;position:relative;margin:15px 0 0}
+.pair .arrow{position:absolute;left:50%;transform:translateX(-50%);top:23px;color:var(--secondary)}
+.figure{min-width:0;text-align:center}
+.value{font-size:20px;font-weight:550;line-height:1.24;margin:2px 0 9px;letter-spacing:-.035em}
+.value span{font-size:13px;font-weight:400;letter-spacing:0}
+.diagram{width:100%;height:78px;border-radius:10px;background:rgb(31 41 55 / 2.8%);overflow:hidden}
+.diagram .outline{stroke:currentColor;opacity:.32;fill:none;stroke-width:.8}
+.diagram .gap{fill:var(--paper);stroke:var(--ink);stroke-width:1.25;stroke-dasharray:3 3}
+.diagram .patch{stroke:var(--active);stroke-width:1.3;fill:rgb(37 99 235 / 7%)}
+.diagram .node{fill:var(--paper);stroke:var(--active);stroke-width:1.35}
+.diagram .spoke{stroke:var(--active);stroke-width:1.25;fill:none}
+.navigator{justify-content:space-between;display:flex;align-items:center;gap:4px;margin:6px -6px 7px}
+.navigator .ico{min-height:30px;width:30px}
+.navigator .icon{width:15px}
+.navigator .small{font-size:12px;text-align:center}
+.navigator .mono{font-size:12px;color:var(--ink)}
+.delta{font-size:13px;display:flex;align-items:baseline;gap:5px;flex-wrap:wrap}
+.delta .mono{font-size:13px;font-weight:550;overflow-wrap:anywhere}
+.scope{margin-top:4px}
+.previous{display:flex;width:100%;margin-top:5px;font-size:12px;color:var(--secondary)}
+.previous .icon{width:15px;height:15px}
+.actions{display:flex;align-items:center;justify-content:space-between;gap:2px;margin:14px -6px 0 0;font-size:13px}
+.actions button:not(.primary){padding:6px 7px}
+.actions .icon{width:14px;height:14px}
+.context{margin:13px 0 3px;border-top:1px solid var(--line);font-size:13px}
+.context p+p,.context h3+p{margin-top:8px}
+.why-title{display:flex;align-items:center;justify-content:space-between;margin-right:-6px;padding-block:4px;
+  background:var(--paper);position:sticky;top:-7px;z-index:1}
+.context .why-title h3{line-height:1.45}
+.context .why-title .icon{width:16px}
+.context .part-list{margin:12px 0 16px}
+.part-list small{display:block;font-size:12px;margin:0 5px 5px}
+.context .part-list button{border-radius:8px}
+.context .part-list button[aria-current=true]{background:rgb(37 99 235 / 5%)}
+.context .small{margin-top:9px}
+.plan{background:rgb(31 41 55 / 2.8%);border-radius:11px;padding:8px 8px 6px;margin:12px 0 4px}
+.plan svg{width:100%;height:auto;max-height:181px;display:block}
+.plan .border{stroke:currentColor;fill:none;stroke-width:1.2}
+.plan .spot{cursor:pointer}
+.plan .spot[aria-current=true]{color:var(--active)}
+.plan .spot text{font:600 11px ui-monospace,Consolas,monospace}
+.plan .mono{text-align:center;font-size:12px}
+.part-list button{width:100%;font-size:12px;justify-content:space-between;padding:6px 5px}
+.part-list button[aria-current=true]{color:var(--active)}
+.part-list .mono{font-size:12px}
+.folded,.saved{padding-bottom:15px}
+.folded button,.saved button{margin-top:7px}
+.saved .row{justify-content:flex-start;gap:5px;flex-wrap:wrap}
+#findings:not(:empty){margin:12px 0}
+.finding{padding:12px 0}
+.finding+.finding{border-top:1px solid var(--line)}
+.finding h3,.finding p{margin-bottom:5px}
+.finding p{font-size:13px}
+#messages:not(:empty){padding:16px 0 0;display:flex;flex-direction:column;gap:14px}
+.question{align-self:flex-end;background:var(--wash);border-radius:15px 15px 3px 15px;max-width:91%;padding:9px 13px}
+.response{font-size:14px;line-height:1.55}
+.response .small{display:block;margin-bottom:4px}
+#busy,#notice{font-size:13px;padding:9px var(--pad);text-align:left;background:var(--paper)}
+#busy{display:flex;align-items:center;gap:9px;color:var(--active)}
+#busy::before{content:"";width:13px;height:13px;border:2px solid var(--line);border-top-color:var(--active);border-radius:50%;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#notice{border-top:1px solid var(--line);display:flex;align-items:center;gap:8px;max-height:24vh;overflow:auto}
+#notice span{flex:1}
+footer{padding:8px var(--pad) max(16px,env(safe-area-inset-bottom));background:var(--paper)}
+#shortcuts{display:flex;align-items:center;justify-content:space-between;gap:2px;margin:0 -4px 8px}
+#shortcuts button{font-size:13px;padding:6px;min-height:33px}
+#shortcuts .icon{width:16px;height:16px}
+#composer{padding:11px 10px 9px 13px;border-radius:20px;border:1px solid rgb(31 41 55 / 16%);
+ box-shadow:0 2px 6px rgb(31 41 55 / 4%)}
+#composer:focus-within{border-color:rgb(31 41 55 / 45%)}
+textarea{background:none;border:none;resize:none;min-height:29px;height:29px;max-height:95px;display:block;width:100%;padding:1px 3px 5px;outline:none!important}
+textarea::placeholder{color:var(--secondary)}
+#tools{display:flex;align-items:center;justify-content:space-between;margin-top:3px;gap:4px}
+#providerBtn{font-size:12px;min-height:29px;max-width:84%;padding:4px 6px;margin-left:-3px;color:var(--secondary)}
+#providerBtn .icon{width:15px;height:15px}
+#providerBtn .icon:last-child{width:12px}
+#send{width:32px;height:32px;min-height:32px;border-radius:50%;background:var(--ink);color:var(--paper)}
+#send:disabled{opacity:1;background:var(--wash);color:var(--secondary)}
+#send .icon{stroke-width:2}
+dialog{background:var(--paper);color:var(--ink);max-height:90dvh;padding:19px;width:min(354px,calc(100% - 28px));
+  border:1px solid var(--line);border-radius:21px;box-shadow:0 10px 44px rgb(31 41 55 / 13%);scrollbar-width:thin}
+dialog::backdrop{background:rgb(31 41 55 / 19%)}
+.modal-title{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:-5px -5px 14px 0}
+dialog p,dialog dl{margin:9px 0}
+dialog .actions{margin:16px 0 0;justify-content:flex-end;gap:9px;flex-wrap:wrap}
+dialog dl{display:grid;grid-template-columns:1fr auto;gap:8px 12px}
+dd{font-size:12px;text-align:right}
+.field{display:grid;gap:5px;margin:11px 0;font-size:13px;font-weight:500}
+input:not([type=checkbox]),select{background:var(--paper);width:100%;padding:9px 10px;border-radius:10px;border:1px solid var(--line);min-width:0}
+select{cursor:pointer}
+input[type=checkbox]{accent-color:var(--active);flex-shrink:0;width:16px;height:16px;margin:2px 0 0}
+.consent{display:flex;gap:9px;font-size:13px;margin:14px 0}
+#menu button,#menu a{width:100%;justify-content:flex-start;min-height:42px}
+#menu .icon{margin-right:4px}
+#menu p{padding:0 10px;margin:13px 0 3px}
+#lookup .row{display:flex}
+#lookup select{width:40%}
+#lookResult{font-size:13px;line-height:1.5;margin:12px 0 2px}
+#confirm h3{margin:10px 0}
+#confirm .primary{padding:9px 12px}
+@media(min-width:420px){#shell{box-shadow:0 0 0 1px var(--line)}}
+@media(min-height:755px) and (max-height:811px){
+ header{height:54px}main{padding-top:4px;padding-bottom:8px}#subject{margin-bottom:15px}#timeline{gap:8px;margin-bottom:16px}
+ .card{padding-block:15px 12px}.pair{margin-top:12px}.navigator{margin-block:4px}
+}
+@media(max-height:754px){
+ header{height:49px}main{padding-top:2px}#subject{margin-bottom:14px}#timeline{gap:7px;margin-bottom:13px}
+ .card{padding-block:14px 12px}.pair{margin-top:10px}.value{margin-bottom:6px}.diagram{height:65px}
+ .navigator{margin-block:3px}.actions{margin-top:10px}footer{padding-block:4px 10px}#shortcuts{margin-bottom:4px}
+ .why-title{top:-3px}main{padding-bottom:5px}
+}
+@media(max-height:700px){
+ #section{display:none}#timeline{gap:6px;margin-bottom:12px}#subject{margin-bottom:10px}
+ .card{padding-block:12px 11px}.diagram{height:60px}.scope{margin-top:2px}
+ .actions{margin-top:8px}#composer{padding-block:7px}
+}
+@media(max-width:367px){
+ :root{--pad:15px}.card{padding-inline:13px}.actions button:not(.primary){padding-inline:5px}
+ .actions .primary{padding-inline:12px}#shortcuts button{gap:5px}
+}
+@media(max-height:570px){
+ header{height:43px}#composer{display:flex;align-items:center;gap:2px;padding:5px 7px}
+ #composer textarea{padding:5px;min-width:0;font-size:13px}#tools{margin:0}#providerBtn span,#providerBtn .icon:last-child{display:none}
+ #shortcuts button{min-height:27px}
+}
+@media(max-width:329px){.actions,#shortcuts{flex-wrap:wrap}#product{display:none}#counts{font-size:11px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="shell">
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 28 28" aria-hidden="true" fill="white" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round">
+        <path d="M4 20 12 4 24 20 4 20 18 12 12 4M18 12l-2 12-12-4"/>
+        <circle cx="4" cy="20" r="2.3"/><circle cx="12" cy="4" r="2.3"/><circle cx="24" cy="20" r="2.3"/><circle cx="18" cy="12" r="2.1"/>
+      </svg>Узел
+    </div>
+    <span id="product"></span>
+    <div class="grow"></div>
+    <button class="ico" id="reload" data-icon="sync" title="Заново прочитать источник" aria-label="Заново прочитать источник"></button>
+    <a class="ico" id="web" data-icon="cube" title="Открыть 3D-вид в браузере" aria-label="Открыть 3D-вид в браузере" target="_blank" rel="noopener noreferrer"></a>
+    <button class="ico" id="more" data-icon="more" title="Меню" aria-label="Меню" aria-haspopup="dialog"></button>
+  </header>
+  <main id="feed" aria-label="Действия и предложения" tabindex="-1">
+    <div id="subject" hidden>
+      <div><h1 id="title"></h1><p id="counts" class="mono"></p></div>
+      <button id="details" class="ico" data-icon="info" aria-label="Сведения о проверке" title="Сведения о проверке"></button>
+    </div>
+    <section aria-label="Ход проверки">
+      <div class="section-title" id="section" hidden>Ход проверки</div>
+      <ol id="timeline" aria-live="polite"></ol>
+    </section>
+    <section id="cards" aria-label="Предложения"></section>
+    <section id="findings" aria-label="Замечания"></section>
+    <section id="messages" role="log" aria-label="Вопросы о модели"></section>
+  </main>
+  <div id="busy" role="status">Читаю схему…</div>
+  <div id="notice" role="alert" hidden><span class="wrap"></span><button class="ico" data-icon="close" aria-label="Скрыть сообщение"></button></div>
+  <footer>
+    <nav id="shortcuts" aria-label="Действия со схемой">
+      <button id="check" data-icon="check">Проверить</button>
+      <button id="find" data-icon="search">Найти КЭ</button>
+      <button id="report" data-icon="file">Отчёт</button>
+    </nav>
+    <form id="composer" autocomplete="off">
+      <textarea id="question" aria-label="Вопрос о схеме" placeholder="Спросить о схеме…" maxlength="4000" rows="1" spellcheck="false"></textarea>
+      <div id="tools">
+        <button id="providerBtn" type="button" aria-label="Настроить помощника" data-icon="lock" aria-haspopup="dialog"><span>Локально</span></button>
+        <button id="send" class="ico" type="submit" data-icon="up" aria-label="Отправить" disabled></button>
+      </div>
+    </form>
+  </footer>
+</div>
+<dialog id="menu" aria-labelledby="menuTitle">
+  <div class="modal-title"><h2 id="menuTitle">Узел</h2><button class="ico" data-icon="close" data-close aria-label="Закрыть"></button></div>
+  <button id="statsBtn" data-icon="info">Сведения о проверке</button>
+  <button id="settingsBtn" data-icon="adjust">Настройки помощника</button>
+  <button id="wipe" data-icon="clear">Очистить диалог</button>
+  <p class="small">Источник данных</p>
+  <button id="sourceBtn" data-icon="sync">Вернуться к исходной схеме</button>
+  <button id="importBtn" data-icon="folder">Открыть JSON или TXT ЛИРА</button>
+  <input type="file" id="file" accept=".txt,.json" hidden>
+  <button id="exampleBtn" data-icon="layers">Демо · Перекрытие</button>
+  <button id="frameBtn" data-icon="cube">Демо · Рама</button>
+  <p class="small">Для нового снимка нажмите «Узел» в SCAD++. Сохранённый SPR можно открыть через open-model.cmd.</p>
+</dialog>
+<dialog id="info" aria-labelledby="infoTitle">
+  <div class="modal-title"><h2 id="infoTitle">Сведения о проверке</h2><button class="ico" data-close data-icon="close" aria-label="Закрыть"></button></div>
+  <div id="stats"></div>
+  <p class="small">Поиск пересечений охватывает оси двухузловых КЭ. Пересечения поверхностей и несущая способность здесь не проверяются.</p>
+  <p class="small">Состав группы проверяется для пластин, разбитых на четыре треугольника. Решатель не запускался.</p>
+</dialog>
+<dialog id="lookup" aria-labelledby="findTitle">
+  <div class="modal-title"><h2 id="findTitle">Поиск по схеме</h2><button class="ico" data-close data-icon="close" aria-label="Закрыть"></button></div>
+  <form id="lookupForm">
+    <div class="row">
+      <select id="kind" aria-label="Тип объекта"><option value="elements">КЭ</option><option value="nodes">Узел</option><option value="groups">Группа</option></select>
+      <input id="number" aria-label="Номер объекта" inputmode="numeric" pattern="[0-9]{1,7}" required maxlength="7" placeholder="Номер" autocomplete="off">
+      <button class="primary" type="submit">Найти</button>
+    </div>
+  </form>
+  <div class="wrap" id="lookResult" aria-live="polite"></div>
+</dialog>
+<dialog id="confirm" aria-labelledby="confirmTitle">
+  <div class="modal-title"><h2 id="confirmTitle">Применить к копии?</h2><button class="ico" data-close data-icon="close" aria-label="Закрыть"></button></div>
+  <h3 id="target"></h3>
+  <p id="change" class="mono wrap"></p>
+  <p>Подтвердите, что группа должна охватывать всё перекрытие с этой жёсткостью.</p>
+  <p class="small" id="backup"></p>
+  <p class="small">Проект SCAD++ и нагрузки останутся без изменений. Для переноса в проект нужна отдельная проверка инженера.</p>
+  <div class="actions"><button id="back" data-close>Назад</button><button id="approve" class="primary">Применить к копии</button></div>
+</dialog>
+<dialog id="settings" aria-labelledby="settingsTitle">
+  <div class="modal-title"><h2 id="settingsTitle">Помощник</h2><button class="ico" data-close data-icon="close" aria-label="Закрыть"></button></div>
+  <form id="settingsForm" autocomplete="off">
+    <label class="field">Режим<select id="provider"></select></label>
+    <p class="small" id="localInfo">Вопросы и данные остаются на компьютере. Можно спросить о номере КЭ, узле, группе, опорах или замечаниях.</p>
+    <div id="external" hidden>
+      <label class="field">ID модели<input id="model" spellcheck="false" maxlength="150"></label>
+      <label class="field">Ключ API<input type="password" id="key" autocomplete="new-password" spellcheck="false" maxlength="2000"></label>
+      <p class="small wrap" id="endpoint"></p>
+      <label class="consent"><input type="checkbox" id="share"><span>Разрешаю отправить на этот адрес следующий вопрос, сводку схемы и до 12 замечаний с номерами объектов.</span></label>
+      <p class="small">Разрешение действует один раз. Файл, история диалога и карточки групп не отправляются. Ключ из этого окна хранится только до обновления панели.</p>
+    </div>
+    <div class="actions"><button type="button" id="private">Только локально</button><button type="submit" class="primary">Готово</button></div>
+  </form>
+</dialog>
+<script>
+"use strict";
+const $=q=>document.querySelector(q);
+const token=location.hash.slice(1);
+const glyphs={
+  sync:"M20 5v6h-6m6 0a8 8 0 1 0-2 7",
+  cube:"m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10",
+  more:"M4 12h.2M12 12h.2M20 12h.2",
+  info:"M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 11v5m0-9v.4",
+  check:"M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-13-.2 2.8 2.8 5.4-5.7",
+  tick:"m5 12 4 4 10-10",
+  search:"M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6",
+  file:"M6 3h8l5 5v13H5V3h1Zm7 0v6h6M9 13h6m-6 4h4",
+  lock:"M6 10h12a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Zm2 0V7a4 4 0 1 1 8 0v3m-4 4v3",
+  up:"M12 20V4m-7 7 7-7 7 7",down:"m6 9 6 6 6-6",next:"m9 6 6 6-6 6",prev:"m15 6-6 6 6 6",
+  close:"m6 6 12 12M6 18 18 6",arrow:"M4 12h16m-6-6 6 6-6 6",
+  adjust:"M3 7h3m5 0h10M3 17h10m5 0h3M6 7a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0m7 10a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0",
+  clear:"M3 6h18M9 6V3h6v3m-9 0 1 15h10l1-15m-8 5v6m4-6v6",
+  folder:"M3 20V5h7l2 3h9v12H3Z",
+  layers:"m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5",
+  cloud:"M7 18H6a4 4 0 0 1 0-8 6 6 0 0 1 12 0 4 4 0 0 1 0 8Z",
+  download:"M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"
+};
+function el(tag,cls="",text=""){
+  const n=document.createElement(tag); n.className=cls; n.textContent=text; return n;
+}
+function vector(tag,props){
+  const n=document.createElementNS("http://www.w3.org/2000/svg",tag);
+  for(const [k,v] of Object.entries(props)) n.setAttribute(k,v);
+  return n;
+}
+function icon(name){
+  const n=vector("svg",{viewBox:"0 0 24 24",class:"icon","aria-hidden":"true"});
+  n.append(vector("path",{d:glyphs[name],"stroke-width":name==="more"?3.6:"inherit"}));return n;
+}
+function btn(text,fn,cls="",glyph=""){
+  const b=el("button",cls,text);b.type="button";b.onclick=fn;if(glyph)b.prepend(icon(glyph));return b;
+}
+function arrow(glyph,title,fn){
+  const b=btn("",fn,"ico",glyph);b.title=title;b.setAttribute("aria-label",title);return b;
+}
+const fmt=n=>n==null?"—":String(n).replace(/\B(?=(\d{3})+(?!\d))/g," ");
+const dec=(n,k=3)=>Number(n).toFixed(k).replace(".",",").replace("-","−");
+const seconds=ms=>ms<10?"< 0,01 с":dec(ms/1000,2)+" с";
+const plural=(n,one,two,many)=>n%100>=11&&n%100<=14?many:n%10===1?one:n%10>=2&&n%10<=4?two:many;
+const closeDialogs=()=>document.querySelectorAll("dialog[open]").forEach(d=>d.close());
+function show(id){closeDialogs();$(id).showModal()}
+function tell(text=""){
+  $("#notice span").textContent=text;$("#notice").hidden=!text;
+}
+function download(name,text,mime="text/plain"){
+  const a=el("a");a.href=URL.createObjectURL(new Blob(["\ufeff",text],{type:mime+";charset=utf-8"}));
+  a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+}
+let state,working=false,approval=null,settings={provider:"local"},permit=false;
+const cache=new Map();
+async function request(path,data={},format=""){
+  if(!token || location.protocol!=="http:")throw Error("Запустите panel.cmd или нажмите «Узел» в SCAD++.");
+  const headers={"X-Uzel":token,"Content-Type":format?"application/octet-stream":"application/json"};
+  if(format)headers["X-Format"]=format;
+  let r;
+  try{
+    r=await fetch(path,{method:"POST",headers,cache:"no-store",body:format?data:JSON.stringify(data)});
+  }catch{throw Error("Нет связи с локальной панелью. Откройте её снова через «Узел».")}
+  const packet=await r.json();if(!r.ok)throw Error(packet.error);return packet;
+}
+const api=(cmd,data={})=>request("/panel/"+cmd,{revision:state?.revision,...data});
+async function task(label,fn){
+  if(working)return;
+  working=true;tell();$("#busy").textContent=label;$("#busy").hidden=false;
+  $("#shell").inert=true;const focus=document.activeElement;
+  try{await fn()}
+  catch(err){tell(err.message)}
+  finally{
+    working=false;$("#busy").hidden=true;$("#shell").inert=false;
+    if(focus?.isConnected && !document.querySelector("dialog[open]") && document.activeElement===document.body)focus.focus({preventScroll:true});
+  }
+}
+function step(text,detail="",active=false){
+  const li=el("li",active?"live":"");const marker=el("span","marker");
+  if(!active)marker.append(icon("tick"));
+  li.append(marker,el("span","",text));if(detail)li.append(el("time","",detail));
+  $("#timeline").append(li);
+}
+function timeline(){
+  const s=state.summary,m=state.metrics;
+  $("#timeline").replaceChildren();
+  if(s.diagnostic){step("Проверка недоступна");return}
+  step("Схема прочитана",m?seconds(m.export_ms+m.parse_ms):"");
+  const count=state.groups;
+  if(count!=null)step("Сверка групп КЭ · "+fmt(count),seconds(state.group_ms));
+  else step(s.coverage.complete?"Геометрия проверена":"Геометрия проверена частично",seconds(s.check_seconds*1000));
+  const pending=state.cards.filter(c=>c.status==="pending");
+  if(pending.length){
+    const c=pending[0];
+    step(pending.length===1?"Вне группы № "+c.key+" — "+c.add.length+" КЭ":"Предложений к проверке — "+pending.length);
+    step("Жду подтверждения","",true);
+  }else if(state.cards.some(c=>c.status==="saved"))step("Рабочий список проверен");
+  else if(state.cards.length)step("Предложения отложены");
+  else step("Замечаний по геометрии — "+fmt(s.issue_count));
+}
+function diagram(part,adjacent,after){
+  const pts=part.points,axis=i=>pts.map(p=>p[i]);
+  const bounds=[0,1].map(i=>[Math.min(...axis(i)),Math.max(...axis(i))]);
+  const [cx,cy]=bounds.map(([a,b])=>(a+b)/2);
+  const scale=Math.min(90/(bounds[0][1]-bounds[0][0]),53/(bounds[1][1]-bounds[1][0]));
+  const xy=([x,y])=>[(76+(x-cx)*scale).toFixed(2),(39-(y-cy)*scale).toFixed(2)];
+  const svg=vector("svg",{class:"diagram",viewBox:"0 0 152 78",role:"img",
+    "aria-label":after?"Включены четыре треугольника, узел "+part.center:"Участок вне активного состава группы"});
+  const shape=(path,cls)=>svg.append(vector("polygon",{points:path.map(p=>xy(p).join(",")).join(" "),class:cls}));
+  for(const ring of adjacent)shape(ring,"outline");
+  shape(pts.slice(0,4),after?"patch":"gap");
+  if(after){
+    const [x1,y1]=xy(pts[4]);
+    for(const p of pts.slice(0,4)){
+      const [x2,y2]=xy(p);svg.append(vector("line",{x1,y1,x2,y2,class:"spoke"}));
+    }
+    for(const p of pts){
+      const [cx,cy]=xy(p);svg.append(vector("circle",{cx,cy,r:p===pts[4]?2.45:1.75,class:"node"}));
+    }
+  }
+  return svg;
+}
+function figures(c){
+  let index=0;
+  const block=el("div"),pair=el("div","pair"),nav=el("div","navigator");
+  const plan=el("div","plan");plan.hidden=true;
+  const location=el("div","mono");
+  const next=arrow("next","Следующий участок",()=>select(index+1));
+  const prev=arrow("prev","Предыдущий участок",()=>select(index-1));
+  const description=el("div","small");description.setAttribute("aria-live","polite");nav.append(prev,description,next);
+  const columns=["До","После"].map((name,i)=>{
+    const fig=el("figure","figure"),label=el("figcaption","small",name);
+    const value=el("div","value mono",fmt(i?c.after:c.before));value.append(el("span",""," КЭ"));
+    fig.append(label,value,el("div"));pair.append(fig);return fig;
+  });
+  const a=icon("arrow");a.classList.add("arrow");pair.append(a);
+  const choices=el("div","part-list");
+  function paint(outlines){
+    columns.forEach((fig,i)=>fig.lastChild.replaceWith(diagram(c.patches[index],outlines,i===1)));
+  }
+  async function select(n){
+    index=(n+c.patches.length)%c.patches.length;
+    const k=state.revision+"-"+c.key+"-"+index,p=c.patches[index];
+    for(const [i,b] of choices.querySelectorAll("button").entries())b.setAttribute("aria-current",String(i===index));
+    for(const [i,b] of plan.querySelectorAll(".spot").entries())b.setAttribute("aria-current",String(i===index));
+    location.textContent="Центр "+p.center+" · "+dec(p.points[4][0])+" / "+dec(p.points[4][1])+" м";
+    description.replaceChildren("Участок "+(index+1)+" из "+c.patches.length+"  ·  ",el("span","mono","КЭ "+p.members));
+    paint(cache.get(k)||[]);
+    if(!cache.has(k)){
+      const chosen=index;
+      try{
+        const r=await api("patch",{key:c.key,index});
+        if(!k.startsWith(state.revision+"-"))return;
+        cache.set(k,r.outlines);if(chosen===index)paint(r.outlines);
+      }catch(err){if(block.isConnected)tell(err.message)}
+    }
+  }
+  async function showPlan(){
+    if(!plan.hidden)return;
+    try{
+      const {lines}=await api("plan",{key:c.key});
+      if(!lines.length || !plan.isConnected || !plan.hidden)return;
+      const all=lines.flat().concat(c.patches.map(p=>p.points[4]));
+      const x=all.map(p=>p[0]),y=all.map(p=>p[1]),left=Math.min(...x),right=Math.max(...x),
+            top=Math.max(...y),bottom=Math.min(...y),s=Math.min(260/(right-left),134/(top-bottom));
+      const xy=([x,y])=>[144+(x-(right+left)/2)*s,90-(y-(top+bottom)/2)*s];
+      const svg=vector("svg",{viewBox:"0 0 288 180",role:"img","aria-label":"Контуры перекрытия и участки в плане XY"});
+      for(const line of lines){
+        svg.append(vector("polyline",{points:line.map(p=>xy(p).join(",")).join(" "),class:"border"}));
+      }
+      for(const [i,part] of c.patches.entries()){
+        const [cx,cy]=xy(part.points[4]),g=vector("g",{class:"spot","aria-current":String(i===index)});
+        g.append(vector("circle",{cx,cy,r:10,fill:"transparent"}),
+                 vector("circle",{cx,cy,r:3.7,fill:"currentColor",stroke:"white","stroke-width":1.1}));
+        if(c.patches.length<=8){
+          const label=vector("text",{x:cx,y:cy+(cy>90?16:-9),"text-anchor":"middle",fill:"currentColor"});
+          label.textContent=i+1;g.append(label);
+        }
+        g.onclick=()=>select(i);svg.append(g);
+      }
+      plan.append(el("small","","План XY · Узлы в центре участков"),svg,location);plan.hidden=false;
+    }catch(error){if(plan.isConnected)tell(error.message)}
+  }
+  for(const [i,p] of c.patches.entries()){
+    const b=btn("",()=>{select(i);block.scrollIntoView({block:"nearest"})});
+    b.append(el("span","mono",(p.parent?"КЭ "+p.parent+" → ":"КЭ ")+p.members),el("span","",dec(p.area_m2)+" м²"));
+    choices.append(b);
+  }
+  prev.disabled=next.disabled=c.patches.length===1;
+  block.append(pair,nav);select(0);return {block,choices,plan,showPlan};
+}
+function explanation(c,choices,plan){
+  const box=el("div","context");box.hidden=true;box.id="why-"+c.key;
+  const bar=el("div","why-title");
+  bar.append(el("h3","","Почему эти КЭ"),arrow("close","Закрыть объяснение",()=>{
+    const control=document.querySelector('[aria-controls="'+box.id+'"]');control.click();control.focus({preventScroll:true});
+  }));
+  choices.prepend(el("small","","Выберите участок, чтобы увидеть его на схеме."));
+  box.append(bar,el("p","",
+    "В списке "+fmt(c.raw)+" записей. Из них "+fmt(c.retired.length)+" уже неактивны. В колонке «До» учтены только активные КЭ."),
+    el("p","mono wrap","Неактивные КЭ "+c.removed),
+    el("p","","Каждая четвёрка треугольников образует замкнутый контур. Общая площадь участков — "+dec(c.area_m2)+" м²."),
+    el("p","mono","Z = "+dec(c.z_m)+" м · Жёсткость № "+c.rigidity),plan,choices);
+  if(c.evidence?.length){
+    box.append(el("h3","","Сверка сохранённых версий"));
+    for(const text of c.evidence)box.append(el("p","",text));
+  }else{
+    box.append(el("p","","Это гипотеза по одной сетке. Без ранней версии соответствие исходным КЭ не подтверждено."));
+  }
+  box.append(el("p","","Добавляйте КЭ, если группа охватывает всё перекрытие с этой жёсткостью. Если это специальная выборка, пропуск может быть намеренным."),
+    el("p","small","Рисунок показывает состав группы на текущей сетке. Геометрия не меняется. Равнодействующие и динамика не проверялись."));
+  box.append(btn("Сохранить разбор с планом",()=>task("Собираю разбор группы…",async()=>{
+    const r=await api("group-report",{key:c.key});
+    download("Uzel-group-"+c.key+".local.html",r.html,"text/html");
+  }),"previous","download"));
+  return box;
+}
+function makeCard(c){
+  const article=el("article","card");article.id="group-"+c.key;article.tabIndex=-1;
+  const title="Группа № "+c.key,delta="КЭ "+c.added;
+  const change=(cmd,label)=>task(label,async()=>render(await api(cmd,{key:c.key})));
+  if(c.status==="dismissed"){
+    article.classList.add("folded");article.append(el("h2","",title+" · Отменено"),
+      el("p","caption","Состав не изменён. "+delta+" вне группы."),
+      btn("Вернуть предложение",()=>change("restore","Возвращаю предложение…"),"","sync"));
+    return article;
+  }
+  const done=c.status==="saved";
+  article.append(el("h2","",done?title+" · Копия готова":"Добавить "+fmt(c.add.length)+" КЭ в группу № "+c.key));
+  if(c.caption)article.append(el("p","caption wrap",c.caption));
+  const {block,choices,plan,showPlan}=figures(c),why=explanation(c,choices,plan),actions=el("div","actions");
+  const explain=btn("Объясни",()=>{
+    why.hidden=!why.hidden;explain.textContent=why.hidden?"Объясни":"Свернуть";
+    explain.setAttribute("aria-expanded",String(!why.hidden));
+    if(!why.hidden){showPlan();why.scrollIntoView({block:"start"})}else article.scrollIntoView({block:"nearest"});
+  });
+  explain.setAttribute("aria-controls",why.id);explain.setAttribute("aria-expanded","false");
+  const added=el("p","delta");added.append(el("span","",done?"В копии списка":"Включить"),el("span","mono",delta));
+  article.append(block,added);
+  if(done){
+    article.classList.add("saved");
+    article.append(el("p","scope small",c.result.reopened?"Список повторно сверен. SPR не изменён.":"Список проверен. Проект не изменён."),
+      el("p","scope small wrap",c.result.directory));
+    const list=()=>task("Собираю список…",async()=>download("group-"+c.key+".local.txt",(await api("list",{key:c.key})).text));
+    actions.append(btn("Список",list,"primary","download"));
+    if(c.result.can_open)actions.append(btn("Папка",()=>task("Открываю папку…",()=>api("folder",{key:c.key})),"","folder"));
+  }else{
+    article.append(el("p","scope small","Только копия списка. SPR не изменится."));
+    actions.append(btn("Применить",()=>prepare(c),"primary"),btn("Отменить",()=>change("cancel","Отменяю предложение…")));
+  }
+  actions.append(explain);article.append(actions);
+  if(c.prior)article.append(btn("Сверить прошлый список",()=>change("reopen","Сверяю копию со снимком…"),"previous","file"));
+  article.append(why);return article;
+}
+function prepare(c){
+  task("Проверяю исходный файл…",async()=>{
+    const r=await api("prepare",{key:c.key});
+    approval={nonce:r.nonce,key:r.key};
+    $("#target").textContent="Группа № "+r.key+" · "+fmt(r.before)+" → "+fmt(r.after)+" КЭ";
+    $("#change").textContent="Добавить КЭ "+r.added;
+    const source=state.mode==="example"?"демосхемы":state.summary.snapshot_started_ms?"снимка SCAD++":"исходного файла";
+    $("#backup").textContent="Сначала сохраню резервную копию "+source+". Затем запишу и сверю список в отдельной папке на этом компьютере.";
+    show("#confirm");$("#back").focus();
+  });
+}
+function apply(){
+  if(!approval||working)return;
+  const selected=approval;approval=null;$("#confirm").close();
+  task("Сохраняю копию и сверяю список…",async()=>{
+    render(await api("apply",{...selected,confirmed:true}));
+    $("#group-"+selected.key)?.scrollIntoView({block:"nearest"});
+  });
+}
+function findings(){
+  const s=state.summary,area=$("#findings");area.replaceChildren();
+  if(s.diagnostic){
+    area.append(el("h2","","Не удалось прочитать схему"),el("p","wrap",s.diagnostic.message),
+      el("p","small mono",s.diagnostic.code));return;
+  }
+  if(!s.coverage.complete || s.notes.length){
+    for(const note of s.notes)area.append(el("p","small wrap",note));
+    if(!s.coverage.complete)area.append(el("p","small","Поиск пересечений выполнен частично."));
+  }
+  if(s.issue_count){
+    area.append(el("h2","","Замечания по геометрии · "+fmt(s.issue_count)));
+    for(const row of state.issues){
+      const section=el("article","finding");
+      section.append(el("h3","",row.title),el("p","mono wrap",row.label),el("p","",row.action));
+      const kind=row.elements.length?"elements":"nodes",id=row[kind][0];
+      if(id)section.append(btn("Подробнее",()=>lookup(kind,id),"","search"));
+      area.append(section);
+    }
+    if(s.issue_count>state.issues.length)area.append(el("p","small","Остальные замечания доступны в отчёте."));
+  }else if(!state.cards.length){
+    area.append(el("h2","","Нет предложений к правке"),
+      el("p","caption",state.groups==null?"Группы КЭ в этом источнике недоступны.":"Пропусков по правилу разбиения на четыре треугольника не найдено."));
+  }
+  if(state.more_possible)area.append(el("p","small","Достигнут лимит предложений для одного просмотра."));
+  if(!state.cards.length)area.append(el("p","small",s.notice));
+}
+function render(packet,reset=false){
+  if(state?.revision!==packet.revision)cache.clear();
+  state=packet;const s=state.summary;
+  if(reset){clearChat();clearProvider();$("#feed").scrollTop=0;$("#question").value="";resize()}
+  $("#subject").hidden=$("#section").hidden=false;
+  $("#title").textContent=$("#title").title=state.title;
+  $("#product").textContent=state.mode==="example"||state.mode==="frame"?"Демо":s.source;
+  $("#counts").textContent=s.diagnostic?"Геометрия недоступна":
+    fmt(s.nodes)+" "+plural(s.nodes,"узел","узла","узлов")+"  ·  "+fmt(s.elements)+" КЭ";
+  $("#find").disabled=Boolean(s.diagnostic);
+  $("#kind option[value=groups]").disabled=state.groups==null;
+  timeline();$("#cards").replaceChildren(...state.cards.map(makeCard));findings();
+}
+function load(cmd="state"){
+  closeDialogs();
+  task(cmd==="check"?"Проверяю всю схему…":"Читаю схему…",async()=>{
+    let packet;
+    try{packet=await api(cmd)}
+    catch(error){
+      if(cmd!=="reload")throw error;
+      packet=await api("state");
+      if(packet.revision===state?.revision)throw error;
+    }
+    render(packet,cmd!=="check");
+    if(cmd==="check"){
+      $("#feed").scrollTop=0;
+      tell(packet.summary.diagnostic?"Проверка недоступна.":"Проверка снимка завершена за "+
+        seconds(packet.summary.check_seconds*1000+packet.group_ms)+". Для нового снимка нажмите «Узел» в SCAD++.");
+    }
+  });
+}
+function stats(){
+  const s=state.summary,m=state.metrics,stats=$("#stats");stats.replaceChildren();
+  stats.append(el("h3","wrap",state.title),el("p","small",s.adapter||s.source));
+  const dl=el("dl"),add=(k,v)=>dl.append(el("dt","",k),el("dd","",v));
+  add("Активных узлов",fmt(s.nodes));add("Активных КЭ",fmt(s.elements));
+  add("Групп КЭ",fmt(state.groups));add("Загружений",fmt(s.load_cases));
+  add("Выбрано узлов / КЭ",fmt(s.selected.nodes)+" / "+fmt(s.selected.elements));
+  if(!s.diagnostic){
+    add("Проверено осей",fmt(s.coverage.tested_axes)+" / "+fmt(s.coverage.axes));
+    add("Замечаний по геометрии",fmt(s.issue_count));add("Предложений по группам",state.cards.length);
+    add("Проверка геометрии",seconds(s.check_seconds*1000));
+    if(state.groups!=null)add("Проверка групп",seconds(state.group_ms));
+  }
+  if(m){
+    add("Экспорт из SCAD++",seconds(m.export_ms));
+    if(m.groups_ms!=null)add("В том числе группы",seconds(m.groups_ms));
+    add("Чтение в Python",seconds(m.parse_ms));
+    add("До конца проверки КЭ",seconds(m.through_check_ms));
+  }
+  stats.append(dl);
+  if(s.snapshot_started_ms)stats.append(el("p","small","Экспорт от "+new Date(s.snapshot_started_ms).toLocaleString("ru-RU")+". Для нового снимка снова нажмите «Узел» в редакторе."));
+  show("#info");
+}
+async function lookup(kind="elements",key=null){
+  $("#kind").value=kind;$("#number").value=key||"";$("#lookResult").replaceChildren();
+  show("#lookup");$("#number").focus();if(key)await search();
+}
+let searchId=0;
+async function search(){
+  const id=++searchId,area=$("#lookResult");
+  area.textContent="Ищу…";
+  try{
+    const r=await api("find",{kind:$("#kind").value,key:Number($("#number").value)});
+    if(id!==searchId)return;
+    area.textContent=r.text;
+    if(r.card)area.append(el("br"),btn("К предложению",()=>{
+      closeDialogs();$("#group-"+r.card)?.scrollIntoView({block:"start"});
+    },"","arrow"));
+  }catch(err){if(id===searchId)area.textContent=err.message}
+}
+function providerBadge(){
+  const b=$("#providerBtn");
+  b.firstChild.replaceWith(icon(permit?"cloud":"lock"));
+  b.querySelector("span").textContent=permit?state.providers[settings.provider].title+" · 1 вопрос":"Локально";
+  b.title=permit?"Отправить один вопрос со сводкой":"Локальные проверки без отправки данных";
+}
+function clearProvider(){
+  settings={provider:"local"};permit=false;$("#key").value="";$("#share").checked=false;providerBadge();
+}
+function providerFields(){
+  const id=$("#provider").value,p=state.providers[id],local=id==="local";
+  $("#localInfo").hidden=!local;$("#external").hidden=local;$("#private").hidden=local;
+  $("#model").required=!local;$("#model").value=settings.provider===id&&settings.model||p.model;
+  $("#key").value=settings.provider===id&&settings.key||"";
+  $("#key").placeholder=p.configured?"Задан в "+p.env:p.env;
+  $("#share").checked=false;
+  $("#endpoint").textContent=p.url||"Задайте DASHSCOPE_BASE_URL и перезапустите панель.";
+  $("#share").disabled=!p.url;
+}
+function configure(){
+  const select=$("#provider");select.replaceChildren();
+  for(const [key,p] of Object.entries(state.providers))select.append(new Option(p.title,key));
+  select.value=settings.provider;providerFields();$("#share").checked=permit;show("#settings");
+}
+function saveProvider(e){
+  e.preventDefault();const provider=$("#provider").value;
+  if(provider==="local")clearProvider();
+  else{
+    settings={provider,model:$("#model").value.trim(),key:$("#key").value.trim()};
+    permit=$("#share").checked;providerBadge();
+  }
+  closeDialogs();$("#question").focus();
+}
+function resize(){
+  const q=$("#question");q.style.height="auto";q.style.height=Math.min(95,q.scrollHeight)+"px";
+  $("#send").disabled=!q.value.trim();
+}
+function clearChat(){$("#messages").replaceChildren()}
+async function ask(e){
+  e.preventDefault();const q=$("#question"),text=q.value.trim();
+  if(!text||working||!state)return;
+  const remote=permit&&!state.summary.diagnostic;
+  const args=remote?{text,...settings,share:true}:{text,provider:"local",share:false};
+  const source=remote?state.providers[settings.provider].title:"Локально";
+  permit=false;$("#share").checked=false;providerBadge();
+  const log=$("#messages"),question=el("div","question wrap",text);
+  log.append(question);q.value="";resize();question.scrollIntoView({block:"end"});
+  await task(remote?"Жду ответ от "+source+"…":"Проверяю снимок…",async()=>{
+    try{
+      const answer=await api("chat",args),reply=el("div","response wrap");
+      reply.append(el("small","small",source),document.createTextNode(answer.text));
+      log.append(reply);reply.scrollIntoView({block:"nearest"});
+    }catch(error){question.remove();q.value=text;resize();throw error}
+  });
+  q.focus({preventScroll:true});
+}
+async function importFile(e){
+  const f=e.target.files[0];e.target.value="";if(!f)return;
+  closeDialogs();
+  const suffix=f.name.toLowerCase().match(/\.(json|txt)$/)?.[0];
+  if(!suffix||f.size>16*1024*1024){tell("Выберите JSON или TXT до 16 МиБ. Для SPR используйте open-model.cmd.");return}
+  await task("Проверяю файл…",async()=>{
+    await request("/import",f,suffix);render(await api("state"),true);
+  });
+}
+function bind(){
+  document.querySelectorAll("[data-icon]").forEach(n=>n.prepend(icon(n.dataset.icon)));
+  $("#providerBtn").append(icon("down"));
+  $("#web").href="/#"+token;
+  document.querySelectorAll("[data-close]").forEach(n=>n.onclick=()=>n.closest("dialog").close());
+  $("#notice button").onclick=()=>tell();
+  $("#more").onclick=()=>show("#menu");
+  $("#details").onclick=$("#statsBtn").onclick=stats;
+  $("#reload").onclick=$("#sourceBtn").onclick=()=>load(state?"reload":"state");
+  $("#exampleBtn").onclick=()=>load("example");$("#frameBtn").onclick=()=>load("frame");
+  $("#importBtn").onclick=()=>$("#file").click();$("#file").onchange=importFile;
+  $("#check").onclick=()=>load("check");
+  $("#find").onclick=()=>lookup();
+  $("#lookupForm").onsubmit=e=>{e.preventDefault();search()};
+  $("#lookup").onclose=()=>{searchId++;$("#lookResult").replaceChildren()};
+  $("#report").onclick=()=>task("Собираю отчёт…",async()=>download("Uzel-report.local.txt",(await api("report")).text));
+  $("#approve").onclick=apply;
+  $("#confirm").onclose=()=>{
+    if(!approval)return;
+    const cancel=approval;approval=null;
+    api("discard",cancel).catch(err=>tell(err.message));
+  };
+  $("#providerBtn").onclick=$("#settingsBtn").onclick=configure;
+  $("#provider").onchange=providerFields;$("#settingsForm").onsubmit=saveProvider;
+  $("#settings").onclose=()=>{$("#key").value="";$("#share").checked=false};
+  $("#private").onclick=()=>{clearProvider();closeDialogs()};
+  $("#wipe").onclick=()=>{clearChat();clearProvider();closeDialogs()};
+  $("#question").oninput=resize;$("#composer").onsubmit=ask;
+  $("#question").onkeydown=e=>{
+    if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();$("#composer").requestSubmit()}
+  };
+}
+bind();
+if(token&&location.protocol==="http:"){
+  load();
+  setInterval(()=>request("/ping").catch(()=>tell("Панель отключена. Нажмите «Узел» в SCAD++.")),45000);
+}else{
+  $("#busy").hidden=true;
+  $("#findings").append(el("h1","","Запуск панели"),el("p","",
+    "Откройте panel.cmd из папки проекта или нажмите «Узел» в SCAD++. Панель подключается к локальному процессу Python."));
+  document.querySelectorAll("button,textarea").forEach(n=>n.disabled=true);$("#web").hidden=true;
+}
+</script>
+</body>
+</html>

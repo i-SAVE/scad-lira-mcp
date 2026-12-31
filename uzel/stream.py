@@ -1,4 +1,4 @@
-"""Incrementally decode a snapshot's two large top-level arrays with the stdlib JSON decoder."""
+"""Incrementally decode SCAD geometry and optional groups with the stdlib JSON decoder."""
 from json import JSONDecoder, JSONDecodeError
 
 from .mesh import MAX_OBJECTS
@@ -84,7 +84,7 @@ class Cursor:
             self.expect(":")
             if name == "selection":
                 yield name, self.selection()
-            elif name in ("nodes", "elements"):
+            elif name in ("nodes", "elements", "groups"):
                 yield name, self.array()
             else:
                 yield name, self.value()

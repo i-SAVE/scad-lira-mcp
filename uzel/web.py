@@ -1,5 +1,7 @@
 """One local UI session, serving a fixed asset list and a read-only model."""
 
+import base64
+import hashlib
 import hmac
 import json
 import os
@@ -15,8 +17,10 @@ from .assistant import answer, options
 from .bridge import matching_metrics
 from .checks import Review, report
 from .model import MAX_BYTES, DEMO, parse, read
+from .sidebar import Sidebar, load_review
 
-ASSETS = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
+ASSETS = {"/": ("index.html", "text/html"), "/panel": ("panel.html", "text/html"),
+          "/style.css": ("style.css", "text/css"),
           "/app.js": ("app.js", "text/javascript"), "/view.js": ("view.js", "text/javascript"),
           "/mark.svg": ("mark.svg", "image/svg+xml")}
 
@@ -34,7 +38,13 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+        script = "'self'"
+        if self.path == "/panel" and mime == "text/html":
+            # The panel is one file. Authorize exactly its script, including on CRLF checkouts.
+            source = data.split(b"<script>", 1)[1].split(b"</script>", 1)[0].replace(b"\r\n", b"\n")
+            script = "'sha256-" + base64.b64encode(hashlib.sha256(source).digest()).decode() + "'"
+        self.send_header("Content-Security-Policy", f"default-src 'self'; script-src {script}; "
+                         "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
                          "object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         self.end_headers()
         self.wfile.write(data)
@@ -61,12 +71,17 @@ class Handler(BaseHTTPRequestHandler):
             server.last_used = time.monotonic()
             if self.path == "/ping":
                 return self.output(200, {})
+            if self.path.startswith("/panel/"):
+                return self.output(200, server.panel_post(self.path[7:], json.loads(raw)))
             if self.path == "/import":
-                review = Review(parse(raw, self.headers.get("X-Format", "")))
-                server.review = review
+                with server.lock:
+                    server.replace(Review(parse(raw, self.headers.get("X-Format", ""))), None, "import")
             elif self.path in ("/reload", "/demo"):
-                review = Review(read(DEMO if self.path == "/demo" else server.path))
-                server.review = review
+                with server.lock:
+                    if self.path == "/demo":
+                        server.replace(Review(read(DEMO)), DEMO, "frame")
+                    else:
+                        server.reload()
             elif self.path == "/chat":
                 return self.output(200, {"text": answer(server.review, json.loads(raw))})
             elif self.path == "/report":
@@ -79,22 +94,65 @@ class Handler(BaseHTTPRequestHandler):
                 metrics = matching_metrics(server.path, server.review)
             self.output(200, dict(server.review.packet(), providers=options(), origin=server.path != DEMO,
                                   filename=filename, bridge=metrics))
-        except (json.JSONDecodeError, KeyError, TypeError, AttributeError, RecursionError, UnicodeError):
+        except (json.JSONDecodeError, KeyError, TypeError, AttributeError, RecursionError, UnicodeError, IndexError):
             self.output(400, {"error": "Неверный формат запроса."})
         except ValueError as exc:
             self.output(400, {"error": str(exc)})
+        except OSError:
+            self.output(400, {"error": "Файл недоступен. Проверьте путь и свободное место на диске."})
 
 
 class Panel(ThreadingHTTPServer):
-    def __init__(self, path, port=0, *, review=None, metrics=None):
+    def __init__(self, path, port=0, *, review=None, metrics=None, sidebar=False):
         self.path = path
-        self.review = review if review is not None else Review(read(path))
+        self.lock = threading.RLock()
+        self.sidebar = sidebar
+        self.example = sidebar and path == DEMO and review is None
+        if review is None:
+            self.reload()
+        else:
+            self.replace(review, path, "file")
         self.metrics = metrics
         self.token = secrets.token_urlsafe(32)
         self.last_used = time.monotonic()
         super().__init__(("127.0.0.1", port), Handler)
         self.host = f"127.0.0.1:{self.server_port}"
         self.url = f"http://{self.host}/#{self.token}"
+
+    def replace(self, review, path, mode):
+        self.review = review
+        self.current_path = path
+        self.mode = mode
+        self.side = None
+
+    def reload(self):
+        review = load_review(self.path, example=self.example) if self.sidebar else Review(read(self.path))
+        mode = "example" if self.example else "frame" if self.path == DEMO else "file"
+        self.replace(review, self.path, mode)
+
+    def panel_post(self, command, body):
+        if not isinstance(body, dict):
+            raise ValueError("Неверный формат запроса.")
+        with self.lock:
+            if self.side is None:
+                self.side = Sidebar(self.review, self.current_path, self.mode)
+            if command in ("reload", "frame", "example", "check"):
+                self.side.require_current(body)
+                previous = self.side
+                if command == "reload":
+                    self.reload()
+                elif command == "check":
+                    if previous.cards:
+                        previous.source.verify()
+                    self.replace(Review(self.review.mesh), self.current_path, self.mode)
+                else:
+                    self.replace(load_review(DEMO, example=command == "example"), DEMO, command)
+                self.side = Sidebar(self.review, self.current_path, self.mode)
+                if command == "check":
+                    self.side.dismissed = previous.dismissed
+                    self.side.saved = previous.saved
+                return self.side.state()
+            return self.side.handle(command, body)
 
     def open(self, sidebar):
         if os.name == "nt" and sidebar:
@@ -106,13 +164,15 @@ class Panel(ThreadingHTTPServer):
                               ("ProgramFiles", "Google/Chrome/Application/chrome.exe")):
                 browser = Path(os.environ.get(env, "C:/Program Files")) / path
                 if browser.is_file():
-                    subprocess.Popen([str(browser), "--app=" + self.url, "--window-size=490," +
+                    subprocess.Popen([str(browser), "--app=" + self.url, "--window-size=396," +
                                       str(max(600, area.bottom - area.top)), "--window-position=" +
-                                      f"{max(0, area.right - 490)},{area.top}"])
+                                      f"{max(0, area.right - 396)},{area.top}"])
                     return
         webbrowser.open(self.url)
 
     def serve(self, mode, no_open):
+        if mode == "panel":
+            self.url = f"http://{self.host}/panel#{self.token}"
         if no_open:
             print(self.url, flush=True)
         else:

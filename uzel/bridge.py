@@ -1,5 +1,7 @@
 """Read a completed SCAD JScript snapshot without building a second JSON object graph."""
 from datetime import datetime, timezone
+import hashlib
+import io
 import json
 import math
 import os
@@ -15,6 +17,34 @@ PREFIX = b'{"format":"uzel.scad.v2",'
 MAX_BRIDGE_BYTES = 512 * 1024**2
 FIELDS = ("format", "units", "source", "selection", "raw_nodes", "raw_elements",
           "load_cases", "nodes", "elements", "completed")
+GROUP_FIELDS = (*FIELDS[:-1], "groups", "completed")
+
+
+def _read_groups(rows):
+    """Unpack inclusive ranges without losing inactive numbers, repeats or order."""
+    groups, total = {}, 0
+    for row in rows:
+        if (not isinstance(row, dict) or number(row["id"]) != len(groups) + 1 or len(groups) >= 100_000
+                or not isinstance(row["name"], str) or len(row["name"]) > 4096
+                or not isinstance(row["runs"], list) or number(row["count"], 0) > 3_000_000):
+            raise ValueError("Некорректная запись группы КЭ.")
+        name = row["name"]
+        name.encode("utf-8")
+        ids = []
+        total += row["count"]
+        if total > 12_000_000:
+            raise ValueError("Слишком много назначений в группах.")
+        for ends in row["runs"]:
+            if not isinstance(ends, list) or len(ends) != 2:
+                raise ValueError("Недопустимый диапазон в группе КЭ.")
+            low, high = map(number, ends)
+            if not low <= high <= 3_000_000 or len(ids) + high - low + 1 > row["count"]:
+                raise ValueError("Нарушена нумерация в группе КЭ.")
+            ids.extend(range(low, high + 1))
+        if len(ids) != row["count"]:
+            raise ValueError("Неполный список группы КЭ.")
+        groups[f"group_elem/{row['id']}"] = {"domain": "element", "attrs": {"name": name}, "ids": ids}
+    return groups
 
 
 def _parse(stream):
@@ -23,7 +53,7 @@ def _parse(stream):
     seen = []
     for name, value in Cursor(stream).snapshot():
         seen.append(name)
-        if len(seen) > len(FIELDS) or name != FIELDS[len(seen)-1]:
+        if tuple(seen) not in (FIELDS[:len(seen)], GROUP_FIELDS[:len(seen)]):
             raise ValueError("Нарушена структура снимка SCAD++. Обновите расширение.")
         if name == "nodes":
             check_counts(fields["raw_nodes"], fields["raw_elements"])
@@ -42,10 +72,12 @@ def _parse(stream):
                 if (mesh.eid and key <= mesh.eid[-1]) or key > fields["raw_elements"]:
                     raise ValueError("Нарушена нумерация элементов SCAD++.")
                 mesh.add_element(key, row["type"], number(row["rigidity"], 0), row["nodes"])
+        elif name == "groups":
+            mesh.tables = _read_groups(value)
         else:
             fields[name] = value
 
-    if (tuple(seen) != FIELDS or fields["format"] != "uzel.scad.v2"
+    if (tuple(seen) not in (FIELDS, GROUP_FIELDS) or fields["format"] != "uzel.scad.v2"
             or fields["units"] != "m" or fields["source"] != "SCAD++"):
         raise ValueError("Не получен полный снимок SCAD++ в метрах.")
     footer = fields["completed"]
@@ -55,6 +87,16 @@ def _parse(stream):
     stamp = footer["started_ms"]
     if type(stamp) is not int or not 1 <= stamp < 2**53:
         raise ValueError("Некорректное время начала экспорта SCAD++.")
+    if "groups" in seen:
+        if number(footer["groups"], 0) != len(mesh.tables):
+            raise ValueError("Число групп не совпало с итогом экспорта.")
+        mesh.meta["group_count"] = len(mesh.tables)
+    elif footer.get("groups") is not None:
+        raise ValueError("Отсутствует таблица групп КЭ.")
+    elif "groups" in footer:
+        mesh.meta["notes"] = ["Состав групп КЭ недоступен. Проверьте проект через ScadAPI."]
+    if "groups_ms" in footer:
+        mesh.meta["groups_ms"] = number(footer["groups_ms"], 0)
     mesh.meta.update(raw_nodes=fields["raw_nodes"], raw_elements=fields["raw_elements"],
                      load_cases=number(fields["load_cases"], 0), started_ms=stamp,
                      nodes_ms=number(footer["nodes_ms"], 0), elements_ms=number(footer["elements_ms"], 0))
@@ -67,10 +109,15 @@ def _parse(stream):
 
 def read_snapshot(path):
     try:
-        with path.open("r", encoding="ascii") as f:
-            if os.fstat(f.fileno()).st_size > MAX_BRIDGE_BYTES:
+        with path.open("rb") as source:
+            if os.fstat(source.fileno()).st_size > MAX_BRIDGE_BYTES:
                 raise ValueError("Снимок расширения SCAD++ превышает 512 МиБ.")
-            return _parse(f)
+            digest = hashlib.file_digest(source, "sha256").hexdigest()
+            source.seek(0)
+            with io.TextIOWrapper(source, encoding="ascii") as stream:
+                mesh = _parse(stream)
+            mesh.digest = digest
+            return mesh
     except (KeyError, TypeError, RecursionError, UnicodeError, OverflowError) as exc:
         raise ValueError("Передача SCAD++ прервана или повреждена. Повторите экспорт.") from exc
 
@@ -95,7 +142,11 @@ def matching_metrics(path, review):
                 "check_ms", "through_check_ms")
         if any(type(data.get(k)) not in (int, float) or not math.isfinite(data[k]) or data[k] < 0 for k in keys):
             return None
-        return {key: data[key] for key in keys}
+        result = {key: data[key] for key in keys}
+        if ("group_count" in meta and data.get("groups") == meta["group_count"]
+                and data.get("groups_ms") == meta.get("groups_ms") and type(data.get("groups_ms")) is int):
+            result["groups_ms"] = data["groups_ms"]
+        return result
     except (OSError, ValueError, OverflowError, RecursionError):
         return None
 
@@ -168,6 +219,7 @@ def receive(incoming, *, closed_ms=None, entered_ms=None):
             "received_at": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
             "format": "uzel.scad.v2" if v2 else "legacy", "bytes": size, "started_ms": started,
             "nodes_ms": meta.get("nodes_ms"), "elements_ms": meta.get("elements_ms"), "export_ms": duration,
+            "groups_ms": meta.get("groups_ms"), "groups": meta.get("group_count"),
             "launch_ms": max(0, entered_ms - closed_ms) if closed_ms is not None else None,
             "parse_ms": parsed, "check_ms": checked,
             "through_check_ms": time.time_ns() // 1_000_000 - started if duration is not None else None,

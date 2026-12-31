@@ -83,7 +83,7 @@ def main():
         return 2 if review.diagnostic else 0
     else:
         from uzel.web import Panel
-        with Panel(path, args.port, review=review, metrics=metrics) as panel:
+        with Panel(path, args.port, review=review, metrics=metrics, sidebar=args.mode == "panel") as panel:
             panel.serve(args.mode, args.no_open)
 
 
