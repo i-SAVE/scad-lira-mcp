@@ -50,6 +50,9 @@ class ProviderTests(unittest.TestCase):
                 self.assertIn("x-api-key" if claude else "Authorization", headers)
                 payload = json.loads(data)
                 self.assertEqual("system" in payload, claude)
+                prompt = payload["system"] if claude else payload["messages"][0]["content"]
+                self.assertIn("SPRING", prompt)
+                self.assertIn("резервная копия", prompt)
                 self.assertEqual("xyz" in str(payload), share)
                 self.assertEqual("no_rigidity" in str(payload), share)
                 self.assertNotIn("dummy", str(payload))

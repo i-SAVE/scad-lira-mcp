@@ -31,7 +31,8 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
                 tools = (await client.list_tools()).tools
                 self.assertEqual({t.name for t in tools}, {
                     "uzel_issues", "uzel_summary", "uzel_objects", "uzel_inspect", "read_model",
-                    "list_elements", "find_intersections", "run_check", "export_report", "compare_scad_snapshot"})
+                    "list_elements", "find_intersections", "run_check", "export_report", "compare_scad_snapshot",
+                    "get_repair_rules", "trace_support", "preview_node_move"})
                 self.assertTrue(all(t.annotations.read_only_hint for t in tools))
                 catalog = DEMO.parents[1] / "docs" / "mcp-tools.json"
                 documented = json.loads(catalog.read_text(encoding="utf-8"))["tools"]
@@ -42,6 +43,19 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
                 info = (await client.call_tool("read_model", {})).structured_content
                 self.assertFalse(info["editable"])
                 self.assertFalse(info["has_reference"])
+                guide = await client.call_tool("get_repair_rules", {"code": "spring_parameters"})
+                self.assertEqual(guide.structured_content["rules"][0]["code"], "spring_parameters")
+                self.assertFalse(guide.structured_content["auto_apply"])
+                self.assertTrue((await client.call_tool("get_repair_rules", {"code": "missing"})).is_error)
+                self.assertTrue((await client.call_tool("trace_support", {"element": 1})).is_error)
+                preview = {"node": 1, "expected_xyz_m": [0, 0, 0], "proposed_xyz_m": [5, 0, 0]}
+                diff = (await client.call_tool("preview_node_move", preview)).structured_content
+                self.assertFalse(diff["model_written"])
+                self.assertEqual(diff["checks"]["after"]["coincident"], 2)
+                self.assertFalse(diff["checks"]["resultant_verified"])
+                stale = dict(preview, expected_xyz_m=[4, 0, 0])
+                self.assertTrue((await client.call_tool("preview_node_move", stale)).is_error)
+                self.assertEqual(snapshot.read_bytes(), DEMO.read_bytes())
                 result = await client.call_tool("list_elements", {"offset": 57, "limit": 1})
                 self.assertEqual(result.structured_content["items"][0]["id"], 58)
                 crossings = (await client.call_tool("find_intersections", {})).structured_content
@@ -57,6 +71,7 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
                     return result.structured_content
 
                 self.assertEqual((await call("summary"))["issue_count"], 3)
+                self.assertEqual((await call("inspect", kind="nodes", number=1))["xyz"], [0, 0, 0])
                 page = await call("issues", limit=1)
                 self.assertEqual((page["items"][0]["elements"], page["next_offset"]), ([17], 1))
                 self.assertEqual((await call("inspect", kind="nodes", number=37))["degree"], 0)

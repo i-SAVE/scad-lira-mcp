@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Узел · Сравнение версий SCAD++</title>
+<style>
+:root{color:#1F2937;background:white;--line:#E5E7EB;--blue:#2563EB;--text:#1F2937;--mono:ui-monospace,Consolas,monospace;font:15px/1.53 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+*{box-sizing:border-box}body{margin:0}main{max-width:1180px;padding:0 40px 50px;margin:auto}header,nav,.row,.top,.toolbar,footer{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header,.top,footer{justify-content:space-between}header{font-weight:550;padding:21px 0;border-bottom:1px solid var(--line)}.brand{font-size:19px;letter-spacing:-.4px}
+.brand svg{height:20px;vertical-align:-3px;margin-right:6px}svg{display:block}.brand svg{display:inline}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(28px,3.8vw,42px);line-height:1.16;font-weight:625;margin:30px 0 7px;letter-spacing:-.045em}h2{font-size:21px;font-weight:610;letter-spacing:-.025em;line-height:1.29;margin:0 0 10px}h3{font-size:16px;font-weight:610;line-height:1.35;margin:0 0 7px}
+p+p{margin-top:9px}small,.small,.muted,label,.kicker,footer{font-size:13px;font-weight:400}.muted,.small,small,.kicker,footer,label{color:rgb(31 41 55 / .76)}.kicker{font-size:12px}.status{color:var(--blue)}.status::before{content:"";display:inline-block;width:7px;height:7px;background:currentColor;border-radius:50%;margin-right:6px;vertical-align:1px}
+.mono,code,td:not(:first-child),strong.num{font-family:var(--mono);font-variant-numeric:tabular-nums}a{color:inherit;text-underline-offset:3px}button,input,textarea,select{font:inherit;color:inherit;background:white}
+button{border:none;cursor:pointer;padding:7px 10px;border-radius:7px;font-size:14px;font-weight:500;line-height:1.45}button:hover{background:#1F29370A}button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible,canvas:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+button[aria-pressed=true]{color:var(--blue);background:#2563EB0D}select,input,textarea{padding:7px 9px;border:1px solid var(--line);border-radius:8px;max-width:100%;font-size:14px}textarea{width:100%;resize:vertical;min-height:110px}
+button.action{background:var(--text);color:white;padding:9px 14px}button.action:hover{opacity:.9}.toolbar{gap:4px}.numbers{display:grid;grid-template-columns:repeat(4,1fr);margin:26px 0 18px;gap:18px}.numbers .num{display:block;font-size:clamp(21px,3vw,32px);font-weight:550;letter-spacing:-.06em}.numbers .small{margin-top:2px}
+nav{gap:26px;border-bottom:1px solid var(--line);margin:8px 0 24px}nav button{padding:12px 0 11px;border-bottom:2px solid transparent;border-radius:0;font-size:15px}nav button[aria-pressed=true]{border-bottom-color:currentColor;background:none}section[hidden],div[hidden]{display:none}
+.grid{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(255px,1fr);gap:30px}.grid>*,.pair>*{min-width:0}.pair{display:grid;grid-template-columns:1fr 1fr;gap:30px}.block{margin-top:28px}.space{margin-top:15px}.mapbox{position:relative;margin:10px 0}canvas{display:block;width:100%;height:430px;touch-action:pan-y;cursor:crosshair}.caption{font-size:13px;color:rgb(31 41 55 / .75);margin-top:7px}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:right;border-bottom:1px solid var(--line);padding:9px 5px}th{font-size:12px;font-weight:500;color:rgb(31 41 55 / .74)}tr>*:first-child{text-align:left;padding-left:0}tr>*:last-child{padding-right:0}tbody tr:last-child td{border-bottom:0}td:not(:first-child){white-space:nowrap}.scroll{overflow:auto}
+.feature{margin-top:15px;padding-top:15px;border-top:1px solid var(--line)}.note{padding:14px 0;margin-top:8px;font-size:14px}.facts{font-size:14px}.facts p{margin:8px 0}.facts p span{display:block;font-size:12px;color:rgb(31 41 55 / .74)}.hash{overflow-wrap:anywhere;font-size:12px}.filters{display:flex;flex-direction:column;gap:6px}
+.list{overflow:auto;max-height:490px;padding:4px 6px 6px 2px}.list button{display:block;width:100%;text-align:left;padding:9px 10px;overflow-wrap:anywhere}.list button small{display:block;font-size:12px;font-family:var(--mono)}.list button[aria-pressed=true] small{color:inherit}
+#selected{min-height:72px;margin:6px 0}.params{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:26px}.params article{padding-top:16px;border-top:1px solid var(--line)}.params table{font-size:13px}.params p{font-size:13px}.split-row{display:flex;flex-wrap:wrap;gap:18px;margin:10px 0}.split-row button{padding:12px 10px 6px;flex:1;min-width:150px}.split-row svg{width:100%;height:114px}.split-row small{display:block}.plain{word-break:break-word;white-space:pre-line}.button-line{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:15px 0}
+#decision{width:100%}.rules{display:grid;grid-template-columns:minmax(228px,.84fr) minmax(0,1.54fr);gap:36px}#case-text,.answer{max-width:74ch}.answer p{margin:0 0 12px}.answer h3{margin-top:15px}details{margin-top:20px}summary{cursor:pointer}footer{border-top:1px solid var(--line);padding-top:18px;margin-top:32px}.nowrap{white-space:nowrap}
+@media(max-width:850px){main{padding:0 22px 40px}.grid,.pair,.rules{grid-template-columns:1fr;gap:20px}.list{max-height:190px}.numbers{grid-template-columns:1fr 1fr;gap:12px}.toolbar{gap:0}nav{gap:18px;flex-wrap:nowrap;overflow-x:auto}nav button{font-size:14px;white-space:nowrap}canvas{height:380px}}
+@media(max-width:480px){main{padding:0 15px 30px}.toolbar button{font-size:13px;padding:7px}.split-row{gap:6px}.split-row button{min-width:125px}canvas{height:320px}header{gap:4px}.numbers{margin:19px 0}.params{gap:18px}}
+@media print{main{padding:0}nav,.toolbar,.button-line,footer,.list,.filters{display:none}.grid,.rules{display:block}.row{display:block}canvas{height:340px}.parameters,table,article{break-inside:avoid}h2{break-after:avoid}}
+</style></head>
+<body><main>
+<header><span class="brand"><svg viewBox="0 0 24 22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 18L12 3 21 18Z"/><g fill="white"><circle cx="3" cy="18" r="2"/><circle cx="12" cy="3" r="2"/><circle cx="21" cy="18" r="2"/></g></svg>Узел <span class="muted">/ SCAD++</span></span><span class="status" id="replay"></span></header>
+<h1>Сравнение версий</h1>
+<p class="muted plain" id="sources"></p>
+<div id="numbers" class="numbers"></div>
+<nav id="tabs" aria-label="Разделы сравнения">
+<button data-show="mesh" aria-pressed="true">Сетка</button><button data-show="support">Опоры</button><button data-show="assign">Назначения</button><button data-show="cases">Разметка</button><button data-show="reference">Справочник</button><button data-show="method">Методика</button>
+</nav>
+<section id="mesh">
+<div class="top"><div class="toolbar" id="modes"><button data-mode="a">До</button><button data-mode="b">После</button><button data-mode="d" aria-pressed="true">Сдвиги сетки</button></div><select id="plane" aria-label="Сетка и отметка"></select></div>
+<div class="grid space">
+<div><div class="mapbox"><canvas tabindex="0" aria-label="План сетки в координатах X и Y"></canvas></div><div class="top"><div class="toolbar" id="zoom"><button data-factor="0.5" aria-label="Уменьшить">−</button><button data-factor="2" aria-label="Увеличить">+</button><button data-factor="0">Вся сетка</button></div><small>Выберите точку для просмотра координат</small></div>
+<p class="caption" id="legend"></p><div id="selected" class="facts"></div></div>
+<div><h2>Геометрия сетки</h2><div class="scroll" id="quality"></div><p class="caption">Углы и отношение самой длинной стороны к самой короткой описывают форму КЭ. Пороги выбраны для сравнения версий и не являются нормативными.</p>
+<div class="feature"><h3>Сдвиг координат между версиями</h3><div id="movement" class="facts"></div><p class="caption">Эти расстояния описывают изменение геометрии при редактировании. Они не показывают деформации от нагрузок.</p></div></div></div>
+<div class="block" id="split-box"><h2>Деление четырёхугольников</h2><p class="muted">Пунктир показывает прежний контур. Сплошные линии показывают новые треугольники в том же масштабе.</p><div class="split-row" id="split-gallery"></div><div id="split-info" class="facts"></div></div>
+</section>
+<section id="support" hidden>
+<div class="top"><h2>Пластина → стержень → упругая связь</h2><select id="spring-filter" aria-label="Группа SPRING"></select></div>
+<div class="grid"><div><canvas tabindex="0" aria-label="План опор, выберите опору"></canvas><p class="caption">Выберите опору на плане. Форма маркера различает группы. Участки грунта на карте не заданы.</p></div>
+<div><div id="chain-summary" class="facts"></div><div class="feature"><label for="chain-id">Сопряжение по номеру одноузлового КЭ</label><br><select class="space" id="chain-id"></select><div id="chain-detail" class="facts"></div></div></div></div>
+<div class="block"><h2>Параметры SPRING</h2><p class="muted" id="spring-info"></p><div class="params space" id="springs"></div></div>
+<div class="feature"><h3>Пояснение инженера</h3><p id="context" class="plain"></p><p class="caption">Контекст относится к этой паре файлов. Расчёт динамики не запускался. Нужны данные по грунтам, частоты и формы колебаний для обеих версий.</p></div>
+</section>
+<section id="assign" hidden><div class="pair"><div><h2>Нагрузки и группы</h2><div class="scroll" id="loading"></div><p class="note" id="loading-info"></p><h3>Перенос на новые КЭ</h3><div id="transfer"></div></div>
+<div><h2>Ссылки на неактивные записи</h2><div class="scroll" id="stale"></div><p class="note">Здесь показаны необработанные списки API. Удалённая запись в таком списке сама по себе не доказывает ошибку или двойную нагрузку. Нужно сверить активные назначения в редакторе.</p></div></div>
+<div class="feature"><h2>Группы армирования</h2><div class="scroll" id="reinforce"></div><p class="caption">Сравнивались принадлежность активных КЭ и первые восемь полей структуры API. Подбор арматуры не проводился.</p></div></section>
+<section id="cases" hidden><div class="top"><h2>Примеры для инженерной разметки</h2><div class="toolbar"><input id="upload" type="file" accept=".json" hidden><button id="load">Продолжить из файла</button><button class="action" id="save">Скачать разметку JSON</button></div></div><p class="muted">Записи хранятся в этой вкладке до закрытия. Скачайте разметку отдельным файлом, чтобы продолжить позже. Исходные SPR остаются без изменений.</p><p id="file-result" class="muted" role="status"></p>
+<div class="rules block"><div><div class="list" id="case-list"></div></div><div id="case-text"><h2 id="case-title"></h2><div class="answer" id="case-body"></div><div class="feature">
+<label for="decision">Инженерная классификация</label><select id="decision"><option value="unreviewed">Не рассмотрено</option><option value="repair">Подтверждённое исправление ошибки</option><option value="design">Проектное изменение</option><option value="meshing">Изменение дискретизации</option><option value="noise">Числовая погрешность</option><option value="uncertain">Недостаточно данных</option></select>
+<label for="comment">Основание решения · обязательно для подтверждения ошибки</label><textarea id="comment" maxlength="2000" placeholder="Например, ссылка на расчёт или пояснение конструктора"></textarea>
+<div class="button-line"><button id="next-case">Следующий пример →</button><small id="marked"></small></div></div></div></div></section>
+<section id="reference" hidden><div class="rules"><div class="filters"><input type="search" id="query" placeholder="Найти проверку" aria-label="Поиск по справочнику"><div id="rule-list" class="list"></div></div><div id="rule-detail" class="answer"></div></div></section>
+<section id="method" hidden><div class="pair"><div><h2>Сверка воспроизведения</h2><div id="verified"></div><p class="caption">Для каждой записи проверено исходное состояние, затем результат подстановки в памяти сверен с соответствующей записью второй версии. Изменения в SCAD++ не вносились.</p>
+<div class="feature"><h3>Контрольные суммы исходников</h3><div id="hashes"></div></div></div><div><h2>Границы применимости</h2><div id="limits" class="answer"></div></div></div></section>
+<footer><span>Только чтение · Локальные данные · Без внешних запросов</span><span id="format"></span></footer>
+</main><script type="application/json" id="dataset">__PRIVATE_DATA__</script>
+<script>
+"use strict";
+const d=JSON.parse(document.getElementById("dataset").textContent),s=d.summary,A=s.before,B=s.after,ink="#1F2937",blue="#2563EB";
+const $=q=>document.querySelector(q), all=q=>[...document.querySelectorAll(q)];
+const fmt=(x,n=3)=>x==null?"—":typeof x==="number"?x.toLocaleString("ru-RU",{maximumFractionDigits:n}):String(x);
+const text=(q,v)=>$(q).textContent=v, el=(tag,v,cls)=>{let n=document.createElement(tag);if(v!=null)n.textContent=v;if(cls)n.className=cls;return n};
+function table(host,head,rows){
+ const t=el("table"),h=t.createTHead().insertRow(),body=t.createTBody();
+ head.forEach(label=>h.append(el("th",label)));
+ rows.forEach(row=>{let tr=body.insertRow();row.forEach(v=>tr.append(el("td",fmt(v))))});
+ (typeof host==="string"?$(host):host).replaceChildren(t)
+}
+function fact(root,k,v){let p=el("p");p.append(el("span",k),document.createTextNode(String(v)));root.append(p)}
+function info(host,title,value){host.append(el("h3",title),el("p",value,"plain"))}
+function choice(host,label,v){let opt=el("option",label);opt.value=v;$(host).append(opt)}
+function selectButton(nodes,active){nodes.forEach(n=>n.setAttribute("aria-pressed",n===active?"true":"false"))}
+const num=(label,v,detail)=>{let item=el("div");item.append(el("div",label,"kicker"),el("strong",fmt(v),"num"),el("div",detail,"small"));$("#numbers").append(item)};
+text("#replay",s.replay.match?"Изменения воспроизведены в памяти":"Нужна проверка");
+text("#sources",s.sources.before.filename+"   →   "+s.sources.after.filename);
+text("#format",A.adapter+" · "+s.format);
+num("Узлы",B.nodes,fmt(A.nodes)+" до изменения");
+num("Активные КЭ",B.elements,fmt(A.elements)+" до изменения");
+num("Записи изменений",s.changes.total,fmt(s.movement.over_epsilon)+" сдвигов выше порога");
+num("Примеры",d.cases.length,fmt(d.rules.length)+" правил в справочнике");
+all("#tabs button").forEach(btn=>btn.onclick=()=>{
+ selectButton(all("#tabs button"),btn);
+ all("main>section").forEach(view=>view.hidden=view.id!==btn.dataset.show);
+ draw();
+});
+const planes=s.plate_scope.planes;
+let mode="d",zoom=1,center=null,selected=null,screen=[],chainScreen=[],chain=null;
+const activePlane=()=>planes[+$("#plane").value];
+planes.forEach((v,i)=>choice("#plane","Жёсткость "+v.rigidity+" · "+fmt(v.z_m)+" м",i));
+if(!planes.length){$("#plane").hidden=true;$("#mesh canvas").hidden=true;$("#zoom").hidden=true}
+function quality(){
+ let p=activePlane();if(!p){text("#quality","Нет изменённых горизонтальных сеток с КЭ 42 или 44.");return}
+ let rows=[["Активные КЭ","count"],["Узлы","nodes"],["Площадь, м²","area_m2"],["Граничные рёбра","boundary_edges"],["Отношение сторон > 2","edge_ratio_over_2"]].map(([q,k])=>[q,p.before[k],p.after[k]]);
+ [42,44].forEach(t=>{
+  const l=(p.before.by_type||{})[t],r=(p.after.by_type||{})[t];
+  if(l||r){rows.push(["Тип "+t+" · число КЭ",l?.count||0,r?.count||0],["Мин. угол, °",l?.smallest_angle_deg,r?.smallest_angle_deg],["Макс. угол, °",l?.largest_angle_deg,r?.largest_angle_deg],t===42?["Угол < 30°",l?.min_angle_under_30,r?.min_angle_under_30]:["Угол > 135°",l?.max_angle_over_135,r?.max_angle_over_135])}
+ });
+ table("#quality",["Показатель","До","После"],rows);
+ text("#legend",mode==="d"?"Положение узлов после правок. Размер точки соответствует сдвигу. Выбрана точка с наибольшим сдвигом на этом уровне.":"Контур и сетка выбранной группы. Колёсико масштабирует область под курсором.")
+}
+const M=s.movement;
+fact($("#movement"),"Во всей модели",fmt(M.over_epsilon)+" из "+fmt(M.changed)+" изменений превышают "+fmt(M.epsilon_m,10)+" м");
+fact($("#movement"),"Медиана / максимум выше порога",fmt(M.median_mm)+" / "+fmt(M.max_mm)+" мм");
+fact($("#movement"),"Маски связей общих узлов","Изменено "+fmt(M.bound_changed));
+fact($("#movement"),"Сдвиги более 100 мм",fmt(M.over_100mm));
+function setup(canvas,points,scale=1,focus=null){
+ let w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h||!points.length)return;
+ let dpi=Math.min(devicePixelRatio||1,2),ctx=canvas.getContext("2d");
+ canvas.width=w*dpi;canvas.height=h*dpi;ctx.scale(dpi,dpi);
+ let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+ points.forEach(([x,y])=>{x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)});
+ let k=scale*Math.min((w-32)/Math.max(x1-x0,0.01),(h-32)/Math.max(y1-y0,0.01)),[cx,cy]=focus||[(x1+x0)/2,(y1+y0)/2];
+ if(![k,cx,cy].every(Number.isFinite))throw Error("Некорректный диапазон координат плана");
+ return {ctx,w,h,k,cx,cy,xy:([x,y])=>[w/2+k*(x-cx),h/2-k*(y-cy)]}
+}
+const relevant=(f,p)=>f.plates.filter(e=>e[1]===p.rigidity&&e[2]===p.z_m);
+function strokeGrid(box,rows,points){
+ const c=box.ctx;c.lineWidth=.55;c.strokeStyle=ink;c.globalAlpha=.35;
+ c.beginPath();rows.forEach(r=>{r[3].forEach((n,i)=>{let [x,y]=box.xy(points[n]);if(i)c.lineTo(x,y);else c.moveTo(x,y)});c.closePath()});c.stroke();c.globalAlpha=1
+}
+function drawMesh(){
+ let p=activePlane();if(!p)return;
+ const frame=d.map[mode==="a"?"a":"b"],rows=relevant(frame,p);
+ const ns=new Set(rows.flatMap(r=>r[3])),pts=[...ns].map(n=>frame.nodes[n]);
+ const canvas=$("#mesh canvas"),box=setup(canvas,pts,zoom,center);
+ if(!box){canvas.getContext("2d").clearRect(0,0,canvas.width,canvas.height);screen=[];text("#selected","Нет данных для этого состояния.");return}
+ canvas.box=box;const {ctx:c,w,h}=box;
+ strokeGrid(box,rows,frame.nodes);
+ screen=[];let moved=new Map(d.map.moved),best=0,bestKey=null;
+ ns.forEach(n=>{
+  const [x,y]=box.xy(frame.nodes[n]),amt=moved.get(n)||0;
+  if(x<0||x>w||y<0||y>h)return;
+  if(amt>best){best=amt;bestKey=n}
+  screen.push([x,y,n]);
+  if(mode==="d"&&amt>0){c.beginPath();c.arc(x,y,Math.min(4,.3+Math.sqrt(amt)/5),0,Math.PI*2);c.fillStyle=ink;c.globalAlpha=.65;c.fill()}
+ });c.globalAlpha=1;
+ if(!ns.has(selected))selected=bestKey||screen[0]?.[2];
+ if(!selected)return;
+ const [x,y]=box.xy(frame.nodes[selected]);
+ c.beginPath();c.arc(x,y,5,0,Math.PI*2);c.fillStyle=blue;c.fill();c.strokeStyle="white";c.lineWidth=1.5;c.stroke();
+ let host=$("#selected");host.replaceChildren();
+ let point=frame=>frame.nodes[selected]?.map(x=>fmt(x,5)).join(" / ")||"—";
+ let delta=moved.has(selected)?fmt(moved.get(selected),4)+" мм":"нет сдвига выше порога";
+ fact(host,"Узел "+selected+" · X / Y, м",point(d.map.a)+"  →  "+point(d.map.b));
+ text("#legend",mode==="d"?"Чем больше точка, тем больше смещение. Для увеличения используйте колесо мыши или кнопки.":"Выберите узел. Для увеличения используйте колесо мыши или кнопки.");
+ host.append(el("p",d.map.a.nodes[selected]&&d.map.b.nodes[selected]?delta:"Узел показан в одной из двух сеток.","mono"))
+}
+function hit(e,list){
+ const r=e.currentTarget.getBoundingClientRect();let best=Infinity,idx=null;
+ for(const [x,y,n] of list){let d=(x-e.clientX+r.left)**2+(y-e.clientY+r.top)**2;if(d<best){best=d;idx=n}}
+ return idx
+}
+function changeZoom(factor,pt){
+ zoom=factor?Math.min(32,Math.max(1,zoom*factor)):1;center=zoom===1?null:pt||center;drawMesh()
+}
+$("#mesh canvas").onclick=e=>{selected=hit(e,screen);drawMesh()};
+$("#mesh canvas").addEventListener("wheel",e=>{
+ const box=e.currentTarget.box;if(!box)return;e.preventDefault();
+ const r=e.currentTarget.getBoundingClientRect(),dx=(e.clientX-r.left-box.w/2)/box.k,dy=(e.clientY-r.top-box.h/2)/box.k;
+ let f=e.deltaY<0?1.5:1/1.5;
+ if(zoom===32&&f>1)return;
+ changeZoom(f,[box.cx+dx*(1-1/f),box.cy-dy*(1-1/f)])
+},{passive:false});
+all("#zoom button").forEach(n=>n.onclick=()=>changeZoom(+n.dataset.factor,d.map[mode==="a"?"a":"b"].nodes[selected]));
+all("#modes button").forEach(n=>n.onclick=()=>{mode=n.dataset.mode;selectButton(all("#modes button"),n);drawMesh()});
+$("#plane").onchange=()=>{quality();selected=null;changeZoom(0)};
+function mini(item,btn){
+ const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 170 114");
+ const old=item.perimeter.map(n=>d.map.a.nodes[n]),fresh=item.perimeter.map(n=>d.map.b.nodes[n]),pivot=d.map.b.nodes[item.center];
+ if(!pivot||old.concat(fresh).some(x=>!x))return;
+ let xs=old.concat(fresh).map(p=>p[0]),ys=old.concat(fresh).map(p=>p[1]),x0=Math.min(...xs),y0=Math.min(...ys),w=Math.max(...xs)-x0,h=Math.max(...ys)-y0,k=Math.min(150/Math.max(w,.0001),100/Math.max(h,.0001));
+ let pt=p=>[85+k*(p[0]-x0-w/2),57-k*(p[1]-y0-h/2)].join(" ");
+ function path(line,dash){let node=document.createElementNS(ns,"path");node.setAttribute("d","M"+line.map(pt).join("L")+(line.length===4?"Z":""));node.setAttribute("fill","none");node.setAttribute("stroke","currentColor");node.setAttribute("stroke-width",dash?"1.2":"1.6");if(dash){node.setAttribute("stroke-dasharray","4 3");node.setAttribute("opacity",".62")}svg.append(node)}
+ path(old,true);path(fresh,false);fresh.forEach(p=>path([p,pivot],false));btn.append(svg)
+}
+$("#split-box").hidden=!d.splits.length;
+d.splits.slice(0,24).forEach(item=>{
+ let btn=el("button");mini(item,btn);btn.append(el("small","КЭ "+item.old_element+" → 4 КЭ"));$("#split-gallery").append(btn);
+ btn.onclick=()=>{selectButton(all("#split-gallery button"),btn);
+ let host=$("#split-info");host.replaceChildren();
+ fact(host,"Новый узел "+item.center+" · КЭ 42",item.new_elements.join(", "));
+ fact(host,"Проверка контура","Расхождение площадей по обновлённым углам "+fmt(item.area_residual_m2,12)+" м². Отклонение от среднего координат углов "+fmt(item.corner_mean_error_m,10)+" м.")};
+});
+$("#split-gallery button")?.click();
+let groupIds=[...new Set(d.chains.map(q=>q.group))].sort((a,b)=>a-b);
+const outline=()=>{
+ const nodes=new Set(d.chains.filter(x=>x.after).map(x=>x.after.plate_node));
+ const contacts=new Set(d.map.b.plates.filter(row=>row[3].some(n=>nodes.has(n))).map(row=>row[1]+"@"+row[2]));
+ const edges=new Map();
+ for(const row of d.map.b.plates){
+  if(!contacts.has(row[1]+"@"+row[2]))continue;
+  const ids=row[3];
+  ids.forEach((v,i)=>{
+   let u=ids[(i+1)%ids.length],key=Math.min(u,v)+"/"+Math.max(u,v);
+   edges.set(key,edges.has(key)?null:[u,v])
+  });
+ }
+ return [...edges.values()].filter(Boolean).map(pair=>pair.map(n=>d.map.b.nodes[n]));
+};
+const supportEdge=outline();
+choice("#spring-filter","Все группы","");
+groupIds.forEach((g,i)=>choice("#spring-filter",["○","□","◇"][i%3]+"  Жёсткость "+g,g));
+function filterChains(){
+ let g=$("#spring-filter").value;
+ return d.chains.filter(q=>!g||q.group===+g)
+}
+function chainOptions(){
+ const rows=filterChains();$("#chain-id").replaceChildren();
+ rows.forEach(q=>choice("#chain-id","КЭ "+q.spring+" · жёсткость "+q.group,q.spring));
+ chain=rows[0];drawSupports()
+}
+function drawSupports(){
+ const rows=filterChains(),src=q=>q.after||q.before;
+ const allPts=d.chains.map(q=>src(q).spring_xyz_m).concat(supportEdge.flat());
+ if(!chain||!allPts.length){text("#chain-detail","Нет однозначных цепочек КЭ 51 → 5 → 42/44.");return}
+ let box=setup($("#support canvas"),allPts);if(!box)return;
+ let c=box.ctx;chainScreen=[];
+ c.beginPath();c.strokeStyle=ink;c.globalAlpha=.38;c.lineWidth=1;
+ supportEdge.forEach(([u,v])=>{c.moveTo(...box.xy(u));c.lineTo(...box.xy(v))});c.stroke();c.globalAlpha=1;
+ for(const q of rows){
+   let [x,y]=box.xy(src(q).spring_xyz_m);chainScreen.push([x,y,q.spring]);
+   let k=groupIds.indexOf(q.group)%3,active=chain.spring===q.spring,r=active?6:3.5;
+   c.strokeStyle=active?blue:ink;c.fillStyle=active?blue:"white";c.lineWidth=1.5;
+   c.beginPath();if(k===0)c.arc(x,y,r,0,Math.PI*2);else if(k===1)c.rect(x-r,y-r,2*r,2*r);
+   else{c.moveTo(x,y-r-1);c.lineTo(x+r+1,y);c.lineTo(x,y+r+1);c.lineTo(x-r-1,y);c.closePath()}c.fill();c.stroke()
+ }
+ let detail=$("#chain-detail"),t=src(chain);detail.replaceChildren();
+ fact(detail,"Пластина · узел "+t.plate_node+" · отметка "+fmt(t.plate_xyz_m[2])+" м","Стержень КЭ "+t.rod+" · жёсткость "+t.rod_rigidity+" · "+(t.section_token||"—"));
+ const profile=chain.after?chain.section_after:chain.section_before;
+ if(profile)fact(detail,"Параметры S6 · "+(chain.after?"после":"до"),"D = "+fmt(profile.D_m,6)+" м · d = "+fmt(profile.d_m,6)+" м");
+ const delta=v=>v==null?"—":fmt(v,6)+" мм";
+ fact(detail,"Расстояние между концами стержня в плане","До "+delta(chain.offset_xy_before_mm)+" · после "+delta(chain.offset_xy_after_mm));
+ fact(detail,"Опора · узел "+t.spring_node+" · отметка "+fmt(t.spring_xyz_m[2])+" м","КЭ "+chain.spring+" · жёсткость "+t.spring_rigidity);
+ fact(detail,"Маски узловых связей","Верхняя точка  "+t.plate_mask+" · нижняя точка  "+t.spring_mask);
+ fact(detail,"Сопоставление",chain.same_endpoints_and_assignments?"Координаты концов, маски связей и номера назначений совпали.":"Есть различия в цепочке или назначениях.");
+ if(chain.changed_parameters)detail.append(el("p","Числовые параметры SPRING изменились.","small"))
+}
+$("#spring-filter").onchange=chainOptions;
+$("#chain-id").onchange=e=>{chain=d.chains.find(q=>q.spring===+e.target.value);drawSupports()};
+$("#support canvas").onclick=e=>{let id=hit(e,chainScreen);if(id!=null){$("#chain-id").value=id;$("#chain-id").dispatchEvent(new Event("change"))}};
+text("#context",s.user_context||"Пояснение не добавлено.");
+if(s.sources.before.synthetic)text("#context","Условный пример. Геометрия и параметры сгенерированы программно для демонстрации интерфейса.");
+fact($("#chain-summary"),"Общие узлы","Найдено цепочек "+fmt(d.chains.length)+". С одинаковыми концами и назначениями "+fmt(s.support.in_both_with_equal_endpoints)+".");
+fact($("#chain-summary"),"Изменились параметры опор",fmt(s.support.chains_with_new_parameters)+" цепочек. Число изменённых масок у общих узлов — "+M.bound_changed+".");
+const offsets=d.chains.filter(q=>q.offset_xy_after_mm>M.epsilon_m*1000);
+if(offsets.length)fact($("#chain-summary"),"Концы стержней различаются в плане","После сравнения найдено "+fmt(offsets.length)+". Наибольшее расстояние "+fmt(offsets.reduce((v,r)=>Math.max(v,r.offset_xy_after_mm),0),6)+" мм. Порог численный. Наклон может быть проектным.");
+chainOptions();
+const units=s.sources.after.units;
+text("#spring-info",d.springs.some(q=>q.translation_fields.length)?
+ "EX, EY, EZ — жёсткости по осям X, Y, Z общей системы для КЭ 51 при признаке схемы 5. Числа приведены без пересчёта. "+
+ (units?"Обозначения API для силы и длины — "+units.force.name+" / "+units.geometry.name+". ":"")+
+ "Источник — справка SCAD++, документ 3, таблица 7 и описание КЭ 51.":"Числовые поля приведены в порядке записи API. Физический смысл и единицы уточните в редакторе.");
+if(!d.springs.length)text("#springs","Сопоставимых числовых изменений SPRING нет.");
+for(let q of d.springs){
+ let art=el("article"),body=el("div",null,"scroll");art.append(el("h3","№ "+q.rigidity+" · "+q.active_after+" активных КЭ"),body);
+ table(body,["Поле","До","После","Изм., %"],Array.from({length:Math.max(q.before_parameters.length,q.after_parameters.length)},(_,i)=>{
+ const ratio=q.after_over_before[i];return [q.translation_fields[i]||"P"+(i+1),q.before_parameters[i],q.after_parameters[i],ratio==null?"—":fmt((ratio-1)*100,5)]}));
+ art.append(el("p",q.same_targets?"Список КЭ совпал.":"Список КЭ изменился."));$("#springs").append(art)
+}
+let aud=d.assignments,f=aud.force_records,ac=A.inventory_counts,bc=B.inventory_counts;
+table("#loading",["Запись","До","После"],[["Загружения",A.load_cases,B.load_cases],["Число динамических загружений",ac.LoadDyn,bc.LoadDyn],["Записи нагрузок",f.before||0,f.after||0],["Комбинации",ac.Comb,bc.Comb],["Группы армирования",ac.Concrete,bc.Concrete]]);
+text("#loading-info","Совпадение вида, направления и чисел у "+fmt(f.same_values_kind_direction||0)+" записей. Изменились списки приложения у "+fmt(f.changed_lists||0)+". Равнодействующие не сравнивались.");
+let omissions=aud.transfers.filter(row=>row.absent_children.length);
+if(!omissions.length)text("#transfer","Пропусков по сопоставленным исходным спискам не найдено.");
+const captions=new Map([...aud.inactive_lists,...aud.transfers].filter(q=>q.caption).map(q=>[q.id||q.table,q.caption]));
+function tableName(key){
+ const [kind,n,t,id]=key.split("/");
+ if(kind==="Load")return "Загружение "+n+" · "+t+" "+id;
+ const labels={rigid:"Жёсткость",group_elem:"Группа элементов",concrete:"Армирование",SystemCoordEffors:"Оси усилий"};
+ return (labels[kind]?labels[kind]+" № "+n:key)+(captions.has(key)?" · "+captions.get(key):"");
+}
+omissions.forEach(r=>fact($("#transfer"),tableName(r.table)+" · бывший КЭ "+r.old_element,"Нет номеров "+r.absent_children.join(", ")));
+table("#stale",["Список API","До","После"],aud.inactive_lists.map(q=>[tableName(q.id),q.inactive_before.length,q.inactive_after.length]));
+table("#reinforce",["Запись","До, активных КЭ","После, активных КЭ"],d.cases.filter(q=>q.rule==="reinforcement_group").map(q=>[q.evidence.table,q.evidence.active_before,q.evidence.active_after]));
+const rules=Object.fromEntries(d.rules.map(q=>[q.code,q])),tag=(code)=>rules[code]?.title||code,buttons=[];
+let current=0;const marks=d.cases.map(item=>({id:item.id,decision:"unreviewed",comment:""}));
+const pair=[s.sources.before.sha256,s.sources.after.sha256];
+function validatedMarks(file,ids,pair,choices){
+ if(file?.schema!=="uzel.labels.v1"||file.authorizes_model_edits!==false||
+    JSON.stringify(file.source_sha256)!==JSON.stringify(pair)||!Array.isArray(file.labels)||file.labels.length!==ids.length)return null;
+ const input=new Map();
+ for(const m of file.labels){
+  if(typeof m?.id!=="string"||input.has(m.id)||!choices.has(m.decision)||typeof m.comment!=="string"||m.comment.length>2000)return null;
+  input.set(m.id,{id:m.id,decision:m.decision,comment:m.comment})
+ }
+ return ids.every(id=>input.has(id))?ids.map(id=>input.get(id)):null
+}
+function choose(i){
+ current=i;selectButton(buttons,buttons[i]);let q=d.cases[i];let host=$("#case-body");host.replaceChildren();
+ text("#case-title",tag(q.rule));host.append(el("p",q.observation));
+ const ev=q.evidence;
+ if(q.rule==="spring_parameters")fact(host,"Группа "+ev.definition+(ev.fields.length?" · "+ev.fields.join(" / "):""),ev.before.map(v=>fmt(v)).join(" / ")+"  →  "+ev.after.map(v=>fmt(v)).join(" / "));
+ if(q.rule==="support_path"){
+  const rows=Object.entries(ev.offsets_xy_after_mm);
+  if(rows.length)fact(host,"Расстояние между концами в плане после правки",rows.slice(0,20).map(([k,v])=>"КЭ "+k+" · "+fmt(v,5)+" мм").join(", ")+(rows.length>20?" и другие":"")+". Сверить с проектным наклоном.")
+ }
+ if(q.rule==="plate_split")fact(host,"КЭ "+ev.parent+" · новый узел "+ev.center,ev.children.join(", "));
+ if(q.rule==="reinforcement_group")fact(host,ev.table,"Активных КЭ "+ev.active_before+" → "+ev.active_after);
+ if(q.rule==="assignment_transfer")fact(host,tableName(ev.table),ev.missing_children.length?"Нет КЭ "+ev.missing_children.join(", "):"Изменились параметры назначения.");
+ if(q.rule==="inactive_reference")fact(host,"Списки API",ev.affected_keys.join(", "));
+ info(host,"Проверить",q.check);info(host,"Рекомендация",q.action);info(host,"Контроль",q.verify);
+ $("#decision").value=marks[i].decision;$("#comment").value=marks[i].comment;
+}
+function mark(){if(!marks[current])return;
+ marks[current].decision=$("#decision").value;marks[current].comment=$("#comment").value;
+ buttons.forEach((btn,i)=>btn.querySelector("small").textContent=(marks[i].decision!=="unreviewed"?"✓  ":"")+marks[i].id);
+ text("#marked","Размечено "+marks.filter(m=>m.decision!=="unreviewed").length+" из "+marks.length)
+}
+d.cases.forEach((q,i)=>{const btn=el("button",tag(q.rule));btn.append(el("small",q.id));btn.onclick=()=>choose(i);buttons.push(btn);$("#case-list").append(btn)});
+if(d.cases.length){choose(0);mark()}else{text("#case-text","В этой паре нет примеров по выбранным шаблонам.")}
+if(d.cases.length){
+ $("#decision").onchange=mark;$("#comment").oninput=mark;$("#next-case").onclick=()=>{choose((current+1)%marks.length);buttons[current].scrollIntoView({block:"nearest"})};
+}
+$("#load").onclick=()=>$("#upload").click();
+$("#upload").onchange=async e=>{
+ const file=e.target.files[0];e.target.value="";if(!file)return;
+ try{
+  if(file.size>32*1024*1024)throw Error();
+  const parsed=JSON.parse((await file.text()).replace(/^\uFEFF/,""));
+  const incoming=validatedMarks(parsed,marks.map(m=>m.id),pair,new Set(all("#decision option").map(o=>o.value)));
+  if(!incoming)throw Error();
+  if(marks.some(m=>m.decision!=="unreviewed"||m.comment)&&!confirm("Заменить текущие пометки во вкладке разметкой из файла?"))return;
+  incoming.forEach((v,i)=>marks[i]=v);
+  if(marks.length){choose(Math.max(0,marks.findIndex(m=>m.decision==="unreviewed")));mark()}
+  text("#file-result","Загружена разметка для этой пары версий.")
+ }catch{text("#file-result","Импорт отменён. Проверьте формат JSON и соответствие обеим версиям схемы.")}
+};
+$("#save").onclick=()=>{
+ const pending=marks.findIndex(m=>m.decision==="repair"&&!m.comment.trim());
+ if(pending>=0){choose(pending);text("#file-result","Чтобы подтвердить исправление, укажите основание решения.");$("#comment").focus();return}
+ const obj={schema:"uzel.labels.v1",source_sha256:pair,labels:marks,authorizes_model_edits:false};
+ const url=URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:"application/json;charset=utf-8"}));
+ const a=el("a");a.href=url;a.download="labels.local.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+ text("#file-result","Подготовлен файл labels.local.json. Проверьте загрузки браузера.")
+};
+function ruleList(){
+ let query=$("#query").value.toLowerCase(),host=$("#rule-list");host.replaceChildren();let root=$("#rule-detail");root.replaceChildren();
+ d.rules.filter(r=>(r.code+" "+r.title+" "+r.when).toLowerCase().includes(query)).forEach(r=>{
+ let btn=el("button",r.title);btn.append(el("small",r.code));host.append(btn);
+ btn.onclick=()=>{selectButton(all("#rule-list button"),btn);root.replaceChildren(el("h2",r.title));
+ let detail=r.scope==="single_snapshot"?"Замечания по снимкам  "+r.evidence.before+" → "+r.evidence.after:"Примеры сравнения  "+r.evidence.examples;
+ root.append(el("p",detail+" · Без автоматического применения","muted"));
+ [["Признак",r.when],["Проверить",r.check],["Что предложить",r.action],["Контроль",r.verify]].forEach(([h,v])=>info(root,h,v))};
+ });
+ if(host.firstChild)host.firstChild.click();else root.append(el("p","Ничего не найдено."))
+}
+$("#query").oninput=ruleList;ruleList();
+const names={node:"Узлы",element:"Активные КЭ",table:"Записи таблиц API"};
+table("#verified",["Объекты","Сверено","Изменений"],Object.entries(s.replay.by_object).map(([k,v])=>[names[k],v.verified,v.applied_in_memory]));
+Object.values(s.sources).forEach(f=>$("#hashes").append(el("p",f.filename),el("p",f.sha256,"mono hash")));
+s.limitations.forEach(line=>$("#limits").append(el("p",line)));$("#limits").append(el("p","Нулевое число замечаний не подтверждает безопасность конструкции. Решатель не запускался."));
+function draw(){if(!$("#mesh").hidden)drawMesh();if(!$("#support").hidden)drawSupports()}
+quality();draw();window.addEventListener("resize",draw);
+</script></body></html>

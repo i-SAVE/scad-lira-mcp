@@ -238,6 +238,96 @@
         "idempotentHint": true,
         "openWorldHint": false
       }
+    },
+    {
+      "name": "get_repair_rules",
+      "description": "Справочник проверок и ограничений. Без кода вернёт все правила. Данные проекта не используются.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "default": "",
+            "maxLength": 60,
+            "type": "string"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "trace_support",
+      "description": "Для КЭ 51 проследить связь через стержень КЭ 5 с пластинами 42 или 44 по общим узлам.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "element": {
+            "description": "Исходный номер узла или КЭ от 1",
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "element"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "preview_node_move",
+      "description": "Сравнить до и после перемещения одного узла в памяти. Проект не меняется. Не является расчётом.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "node": {
+            "description": "Исходный номер узла или КЭ от 1",
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "expected_xyz_m": {
+            "description": "Координаты X, Y, Z в метрах",
+            "items": {
+              "maximum": 10000000000.0,
+              "minimum": -10000000000.0,
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "proposed_xyz_m": {
+            "description": "Координаты X, Y, Z в метрах",
+            "items": {
+              "maximum": 10000000000.0,
+              "minimum": -10000000000.0,
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          }
+        },
+        "required": [
+          "node",
+          "expected_xyz_m",
+          "proposed_xyz_m"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
     }
   ]
 }

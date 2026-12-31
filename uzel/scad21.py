@@ -57,7 +57,7 @@ def check_version(dll):
     return actual
 
 
-def extract(filename=b"model.spr", *, probe=False):
+def extract(filename=b"model.spr", *, probe=False, inventory=False):
     root = Path(os.environ.get("UZEL_SCAD_BIN", r"C:\SCAD Soft\SCAD Office\64")).resolve()
     dll = str(root / "SCADAPIX.dll")
     dll_version = check_version(dll)
@@ -72,13 +72,13 @@ def extract(filename=b"model.spr", *, probe=False):
     if ctx == c.c_void_p(-1).value or not kernel.ActivateActCtx(c.c_void_p(ctx), c.byref(cookie)):
         raise c.WinError(c.get_last_error())
     with os.add_dll_directory(root):
-        data = collect(c.WinDLL(dll), filename, probe=probe)
+        data = collect(c.WinDLL(dll), filename, probe=probe, inventory=inventory)
         meta = data if probe else data.meta
         meta.update(api_version=dll_version, executable_version=exe_version)
         return data
 
 
-def collect(api, filename, *, probe=False):
+def collect(api, filename, *, probe=False, inventory=False):
     # Signatures from API/Include/{SCADAPIX,ScadApiSchema,ScadStructHelpAPI}.hxx.
     handle, num, code = c.c_void_p, c.c_uint, c.c_ushort
     ref = c.POINTER(num)
@@ -133,6 +133,11 @@ def collect(api, filename, *, probe=False):
             if not ids or not 1 <= count.value <= MAX_PER_ELEMENT:
                 raise ValueError(f"Invalid node count, element {i}")
             result.add_element(i, typ.value, rigidity.value, ids[:count.value])
+        if inventory:
+            from uzel.scad_inventory import collect_tables
+            result.tables = collect_tables(api, obj)
+            if api.ApiGetLastError(obj) or api.ApiGetQuantityPhrase(obj):
+                raise ValueError("SCAD API reported an issue during the table audit")
         return result
     finally:
         api.ApiRelease(c.byref(obj))
@@ -143,10 +148,12 @@ def sha256(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def _run(work, suffix, *, probe=False, original=None):
+def _run(work, suffix, *, probe=False, original=None, inventory=False):
     if os.name != "nt" or c.sizeof(c.c_void_p) != 8:
         raise ValueError("Для SPR и OPR нужны Windows, Python x64 и SCAD Office 21.1.9.7.")
     args = [sys.executable, "-I", str(Path(__file__).resolve()), suffix]
+    if inventory:
+        args.append("--inventory")
     if probe:
         args.append("--probe")
         if original is not None:
@@ -183,12 +190,19 @@ def _copy(path, work):
     return suffix, digest
 
 
-def read_spr(path):
+def read_spr(path, *, inventory=False):
     with tempfile.TemporaryDirectory(prefix="uzel-") as directory:
         work = Path(directory)
         suffix, digest = _copy(path, work)
-        _run(work, suffix)
+        if inventory:
+            _run(work, suffix, inventory=True)
+        else:
+            _run(work, suffix)
         mesh = Mesh.load_ipc(work / "data.bin")
+        if inventory:
+            mesh.tables = json.loads((work / "tables.json").read_bytes())
+            if sha256(path) != digest or sha256(work / ("model" + suffix)) != digest:
+                raise ValueError("SCAD_FILE_CHANGED. Проект изменился во время сравнения.")
         mesh.digest = digest
         mesh.meta["file_bytes"] = (work / ("model" + suffix)).stat().st_size
         mesh.meta["diagnostic"] = diagnostic(mesh.meta, len(mesh.nid), len(mesh.eid))
@@ -220,19 +234,23 @@ if __name__ == "__main__":
     try:
         if len(sys.argv) not in (2, 3, 4) or sys.argv[1] not in (".spr", ".opr"):
             raise ValueError("Expected project type")
-        probe = len(sys.argv) > 2
-        if probe and sys.argv[2] != "--probe":
-            raise ValueError("Expected --probe")
+        inventory = sys.argv[2:] == ["--inventory"]
+        probe = len(sys.argv) > 2 and sys.argv[2] == "--probe"
+        if len(sys.argv) > 2 and not (probe or inventory):
+            raise ValueError("Expected --probe or --inventory")
         name = ("model" + sys.argv[1]).encode("ascii")
         if len(sys.argv) == 4:
             name = sys.argv[3].encode("mbcs", "strict")
             if name.decode("mbcs") != sys.argv[3]:
                 raise ValueError("Original path cannot be represented in the Windows code page")
-        result = extract(name, probe=probe)
+        result = extract(name, probe=probe, inventory=inventory)
         if probe:
             print(json.dumps(result, ensure_ascii=True))
         else:
             result.save_ipc(Path("data.bin"))
+            if inventory:
+                with Path("tables.json").open("x", encoding="utf-8") as file:
+                    json.dump(result.tables, file, allow_nan=False, separators=(",", ":"))
     except (OSError, ValueError, AttributeError, OverflowError) as error:
         print(ascii(str(error)), file=sys.stderr)
         sys.exit(1)

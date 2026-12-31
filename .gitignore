@@ -29,3 +29,7 @@ last-js-error.txt
 bridge-test.once
 UzelFEM/
 .uzel/
+*.uzel-private/
+*.uzel-private.zip
+*.cache
+*.local.toml

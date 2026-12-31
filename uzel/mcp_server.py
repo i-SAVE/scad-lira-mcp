@@ -15,12 +15,16 @@ from .checks import Review, report
 from .compare import compare_reference
 from .diagnostics import describe
 from .findings import INTERSECTIONS
+from .handbook import lookup
 from .model import read
+from .whatif import preview_node_move as simulate_move, trace_support as support_path
 
 Kind = Literal["nodes", "elements"]
 Identifier = Annotated[int, Field(gt=0, description="Исходный номер узла или КЭ от 1")]
 Limit = Annotated[int, Field(ge=1, le=50, description="Размер страницы, до 50 записей")]
 Offset = Annotated[int, Field(ge=0, description="Смещение от начала списка")]
+Coordinates = Annotated[list[Annotated[float, Field(strict=True, ge=-1e10, le=1e10)]],
+                        Field(min_length=3, max_length=3, description="Координаты X, Y, Z в метрах")]
 READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True,
                             open_world_hint=False)
 
@@ -30,6 +34,7 @@ def build(path: Path, reference: Path | None = None):
         "Начните с read_model, проверьте источник и время снимка. Координаты в метрах. "
         "При status=unavailable сообщите diagnostic и остановите проверку. "
         "run_check перечитывает доступный снимок или файл. Свежий снимок создаётся только кнопкой «Узел». "
+        "Перед рекомендацией вызовите get_repair_rules. Различие версий не доказывает ошибку. "
         "Не выдавайте замечания за результаты расчёта. Проект не меняется."))
     cached = None
     stamp = None
@@ -135,5 +140,34 @@ def build(path: Path, reference: Path | None = None):
         if current() is not review:
             raise ToolError("Снимок обновлён во время сравнения. Повторите запрос.")
         return result
+
+    @server.tool(annotations=READ_ONLY)
+    def get_repair_rules(code: Annotated[str, Field(max_length=60)] = "") -> dict[str, Any]:
+        """Справочник проверок и ограничений. Без кода вернёт все правила. Данные проекта не используются."""
+        try:
+            return lookup(code)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
+
+    @server.tool(annotations=READ_ONLY)
+    def trace_support(element: Identifier) -> dict[str, Any]:
+        """Для КЭ 51 проследить связь через стержень КЭ 5 с пластинами 42 или 44 по общим узлам."""
+        try:
+            return support_path(current(), element)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
+
+    @server.tool(annotations=READ_ONLY)
+    def preview_node_move(node: Identifier, expected_xyz_m: Coordinates,
+                          proposed_xyz_m: Coordinates) -> dict[str, Any]:
+        """Сравнить до и после перемещения одного узла в памяти. Проект не меняется. Не является расчётом."""
+        review = current()
+        try:
+            preview = simulate_move(review, node, expected_xyz_m, proposed_xyz_m)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
+        if current() is not review:
+            raise ToolError("Источник обновился. Получите заново исходные координаты узла.")
+        return preview
 
     return server

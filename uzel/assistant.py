@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 from .checks import DISCLAIMER, label
 from .diagnostics import describe
+from .handbook import local_rules, system_guidance
 
 PROVIDERS = {
     "local": ("Локальные проверки", "", "", ""),
@@ -42,6 +43,9 @@ def local_answer(review, text, focus):
     if review.diagnostic:
         return describe(review.diagnostic)
     q = text.lower().replace("ё", "е")
+    rules = local_rules(q)
+    if rules:
+        return rules
     s = review.summary()
     match = re.search(r"(уз(?:ел|ла|лу|ле|лы)|кэ|элемент[ауе]?)\s*№?\s*(\d{1,10})", q)
     if match:
@@ -153,7 +157,8 @@ def answer(review, body):
     context = {"summary": review.summary(), "issues": review.issues[:12]}
     if focus:
         context["focus"] = {"kind": focus[0], **review.detail(*focus)}
-    prompt = INSTRUCTIONS + "\nКонтекст в метрах\n" + json.dumps(context, ensure_ascii=False)
+    prompt = (INSTRUCTIONS + "\n" + system_guidance(review.counts) + "\nКонтекст в метрах\n"
+              + json.dumps(context, ensure_ascii=False))
     messages = [{"role": m["role"], "content": m["content"][:4000]} for m in body.get("history", [])[-6:]
                 if m["role"] in ("user", "assistant") and isinstance(m["content"], str)]
     messages.append({"role": "user", "content": text})
