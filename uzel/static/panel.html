@@ -26,6 +26,7 @@ button:active:not(:disabled),a:active{background:rgb(31 41 55 / 9%)}
 :focus-visible{outline:2px solid var(--active);outline-offset:2px}
 .primary,.primary:hover,.primary:active:not(:disabled){background:var(--ink);color:var(--paper);padding:8px 15px}
 .primary:hover,.primary:active:not(:disabled){opacity:.87}
+button.primary:disabled,button.primary:disabled:hover{opacity:.42;background:var(--ink);color:var(--paper)}
 .ico{padding:0;width:34px;flex-shrink:0}
 svg{display:block;flex-shrink:0}
 .icon{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
@@ -41,7 +42,11 @@ h3{font-size:15px}
 header{height:60px;display:flex;align-items:center;padding:0 calc(var(--pad) - 6px) 0 var(--pad);gap:3px;flex:none}
 .brand{font-size:19px;gap:9px;letter-spacing:-.035em}
 .brand svg{height:26px;width:26px}
-#product{margin-left:7px;padding-left:10px;border-left:1px solid var(--line);font-size:12px;color:var(--secondary)}
+#connect{font-size:12px;padding:4px 8px;white-space:nowrap;line-height:1.2;color:var(--secondary)}
+#connect.on{color:var(--active);font-weight:600;gap:5px;font-variant-numeric:tabular-nums}
+#connect.on::before{content:"";height:6px;width:6px;border-radius:50%;background:currentColor}
+#mcpStatus{font-size:13px;font-weight:550}
+#product{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:7px;padding-left:10px;border-left:1px solid var(--line);font-size:12px;color:var(--secondary)}
 main{flex:1;overflow:auto;overscroll-behavior:contain;padding:7px var(--pad) 16px;scrollbar-width:thin}
 #subject{display:flex;align-items:center;justify-content:space-between;margin:0 0 20px;gap:10px}
 #subject>div{min-width:0}
@@ -198,6 +203,7 @@ input[type=checkbox]{accent-color:var(--active);flex-shrink:0;width:16px;height:
  .card{padding-block:12px 11px}.diagram{height:60px}.scope{margin-top:2px}
  .actions{margin-top:8px}#composer{padding-block:7px}
 }
+@media(max-width:393px){#connect .remaining{display:none}}
 @media(max-width:367px){
  :root{--pad:15px}.card{padding-inline:13px}.actions button:not(.primary){padding-inline:5px}
  .actions .primary{padding-inline:12px}#shortcuts button{gap:5px}
@@ -222,6 +228,7 @@ input[type=checkbox]{accent-color:var(--active);flex-shrink:0;width:16px;height:
     </div>
     <span id="product"></span>
     <div class="grow"></div>
+    <button id="connect" aria-haspopup="dialog" title="Доступ через MCP" disabled>MCP</button>
     <button class="ico" id="reload" data-icon="sync" title="Заново прочитать источник" aria-label="Заново прочитать источник"></button>
     <a class="ico" id="web" data-icon="cube" title="Открыть 3D-вид в браузере" aria-label="Открыть 3D-вид в браузере" target="_blank" rel="noopener noreferrer"></a>
     <button class="ico" id="more" data-icon="more" title="Меню" aria-label="Меню" aria-haspopup="dialog"></button>
@@ -296,11 +303,29 @@ input[type=checkbox]{accent-color:var(--active);flex-shrink:0;width:16px;height:
   <div class="actions"><button id="back" data-close>Назад</button><button id="approve" class="primary">Применить к копии</button></div>
   <button class="previous" id="listOnly" hidden>Сохранить только список КЭ</button>
 </dialog>
+<dialog id="mcpDialog" aria-labelledby="mcpTitle">
+  <div class="modal-title"><h2 id="mcpTitle">Доступ через MCP</h2><button class="ico" data-close data-icon="close" aria-label="Закрыть"></button></div>
+  <p id="mcpSubject" class="small wrap"></p>
+  <form id="mcpForm" autocomplete="off">
+    <label class="field">Профиль клиента<select id="mcpClient" required></select></label>
+    <p>Клиент сможет проверить схему и предложить правку. Решение останется за вами.</p>
+    <p class="small">Ответы могут содержать номера КЭ и узлов, замечания и состав правки. Облачный клиент может отправить их своему провайдеру. Файл проекта не передаётся.</p>
+    <label class="consent"><input type="checkbox" id="mcpConsent" required><span>Разрешаю выбранному профилю получать эти данные в течение 15 минут.</span></label>
+    <div class="actions"><button type="button" data-close>Отмена</button><button type="submit" class="primary" id="mcpGrant" disabled>Разрешить доступ</button></div>
+  </form>
+  <div id="mcpLive" hidden>
+    <p id="mcpStatus"></p>
+    <p id="mcpActivity" aria-live="polite"></p>
+    <p class="small" id="mcpHint"></p>
+    <p class="small">Можно отключиться в любой момент. Полученные карточки останутся в этой панели. Для обновления снимка нажмите «Узел» в SCAD++.</p>
+    <div class="actions"><button type="button" data-close>Готово</button><button type="button" class="primary" id="mcpRevoke">Отключить</button></div>
+  </div>
+</dialog>
 <dialog id="settings" aria-labelledby="settingsTitle">
   <div class="modal-title"><h2 id="settingsTitle">Помощник</h2><button class="ico" data-close data-icon="close" aria-label="Закрыть"></button></div>
   <form id="settingsForm" autocomplete="off">
     <label class="field">Режим<select id="provider"></select></label>
-    <p class="small" id="localInfo">Вопросы и данные остаются на компьютере. Можно спросить о номере КЭ, узле, группе, опорах или замечаниях.</p>
+    <p class="small" id="localInfo">Встроенный чат отвечает на этом компьютере. Доступ через MCP настраивается отдельно в верхней части панели.</p>
     <div id="external" hidden>
       <label class="field">ID модели<input id="model" spellcheck="false" maxlength="150"></label>
       <label class="field">Ключ API<input type="password" id="key" autocomplete="new-password" spellcheck="false" maxlength="2000"></label>
@@ -308,7 +333,7 @@ input[type=checkbox]{accent-color:var(--active);flex-shrink:0;width:16px;height:
       <label class="consent"><input type="checkbox" id="share"><span>Разрешаю отправить на этот адрес следующий вопрос, сводку схемы и до 12 замечаний с номерами объектов.</span></label>
       <p class="small">Разрешение действует один раз. Файл, история диалога и карточки групп не отправляются. Ключ из этого окна хранится только до обновления панели.</p>
     </div>
-    <div class="actions"><button type="button" id="private">Только локально</button><button type="submit" class="primary">Готово</button></div>
+    <div class="actions"><button type="button" id="private">Локальный чат</button><button type="submit" class="primary">Готово</button></div>
   </form>
 </dialog>
 <script>
@@ -414,7 +439,8 @@ function timeline(){
   if(pending.length){
     const c=pending[0];
     step(pending.length===1?"Вне группы № "+c.key+" — "+c.add.length+" КЭ":"Предложений к проверке — "+pending.length);
-    step("Жду подтверждения","",true);
+    const incoming=pending.filter(c=>c.requested_by);
+    step(incoming.length?"Предложение MCP ждёт решения":"Жду подтверждения","",true);
   }else if(state.cards.some(c=>c.status==="saved"))step("Рабочий список проверен");
   else if(state.cards.length)step("Предложения отложены");
   else step("Замечаний по геометрии — "+fmt(s.issue_count));
@@ -604,6 +630,7 @@ async function watchEditor(){
 function makeCard(c){
   const article=el("article","card");article.id="group-"+c.key;article.tabIndex=-1;
   const title="Группа № "+c.key,delta="КЭ "+c.added;
+  if(c.requested_by)article.append(el("p","section-title","MCP · "+c.requested_by));
   const change=(cmd,label)=>task(label,async()=>render(await api(cmd,{key:c.key})));
   if(c.status==="dismissed"){
     article.classList.add("folded");article.append(el("h2","",title+" · Отменено"),
@@ -734,6 +761,7 @@ function render(packet,reset=false){
   for(const name of ["reload","more","check"])$("#"+name).disabled=Boolean(nativeBusy());
   $("#check").title=state.edit?.phase==="verified"?"Перечитать проверенную копию":"Повторить проверку";
   $("#kind option[value=groups]").disabled=state.groups==null;
+  mcpBadge();providerBadge();
   timeline();$("#cards").replaceChildren(...state.cards.map(makeCard));findings();
 }
 function load(cmd="state"){
@@ -794,11 +822,80 @@ async function search(){
     },"","arrow"));
   }catch(err){if(id===searchId)area.textContent=err.message}
 }
+const mcpLabels={
+  read_model:"Клиент прочитал сводку схемы.",run_check:"Клиент проверил схему.",
+  uzel_issues:"Клиент получил список замечаний.",find_intersections:"Клиент проверил пересечения.",
+  find_group_gaps:"Клиент проверил состав групп.",inspect_group:"Клиент сверил группу КЭ.",
+  propose_group_edit:"Предложение передано в панель.",get_proposal_status:"Клиент уточнил статус карточки."
+};
+function mcpBadge(){
+  const m=state.mcp,b=$("#connect"),live=m.active;
+  const left=Math.max(1,Math.ceil(m.seconds/60))+" мин";
+  b.hidden=!Object.keys(state.mcp_clients).length;
+  b.disabled=!live&&Boolean(state.edit);
+  b.classList.toggle("on",live);
+  b.textContent="MCP";
+  if(live)b.append(el("span","remaining","· "+left));
+  b.title=live?"Доступ MCP · "+state.mcp_clients[m.client]+" · "+left:"Разрешить доступ через MCP";
+  b.setAttribute("aria-label",b.title);
+  $("#mcpLive").hidden=!live;$("#mcpForm").hidden=live;
+  $("#mcpStatus").textContent=live?state.mcp_clients[m.client]+" · осталось "+left:"";
+  const activity=mcpLabels[m.last_action]||"Ожидаю запрос от клиента.";
+  if($("#mcpActivity").textContent!==activity)$("#mcpActivity").textContent=activity;
+  $("#mcpHint").textContent=m.client==="local"?
+    "Запустите test-mcp.cmd из папки проекта. Он проверит схему и предложит карточку без облачного сервиса.":
+    "В подключённом клиенте попросите проверить группы КЭ и передать предложение в «Узел».";
+}
+function mcpDialog(){
+  $("#mcpSubject").textContent=state.title;
+  const select=$("#mcpClient");
+  select.replaceChildren(new Option("Выберите профиль",""));
+  for(const [key,name] of Object.entries(state.mcp_clients))select.append(new Option(name,key));
+  $("#mcpConsent").checked=false;$("#mcpGrant").disabled=true;
+  $("#mcpConsent").disabled=true;
+  mcpBadge();show("#mcpDialog");
+}
+function setMcp(on){
+  const payload=on?{client:$("#mcpClient").value,consent:$("#mcpConsent").checked}:{};
+  closeDialogs();
+  task(on?"Подключаю MCP…":"Отключаю MCP…",async()=>{
+    render(await api(on?"mcp-start":"mcp-stop",payload));
+    if(on)mcpDialog();
+  });
+}
+let checkingMcp=false;
+async function watchMcp(){
+  if(!state?.mcp?.active||working||checkingMcp)return;
+  checkingMcp=true;
+  const old=state;
+  try{
+    const info=await api("mcp-info");
+    if(state!==old||working)return;
+    if(info.version===old.mcp.version){
+      state.mcp=info;mcpBadge();return;
+    }
+    if(info.active&&(approval||document.querySelector("dialog[open]:not(#mcpDialog)")))return;
+    const packet=await api("state");
+    if(state!==old||working)return;
+    if(!packet.mcp.active){
+      if($("#mcpDialog").open)$("#mcpDialog").close();
+      tell("Доступ MCP завершён. Для новой проверки выдайте разрешение ещё раз.");
+    }
+    render(packet);
+    if(packet.mcp.active&&packet.mcp.last_group)showCard(packet.mcp.last_group);
+  }catch(error){tell(error.message)}
+  finally{checkingMcp=false}
+}
+function endMcp(){
+  if(!state?.mcp?.active)return;
+  fetch("/panel/mcp-stop",{method:"POST",keepalive:true,headers:{"X-Uzel":token,"Content-Type":"application/json"},
+    body:JSON.stringify({revision:state.revision})}).catch(()=>{});
+}
 function providerBadge(){
   const b=$("#providerBtn");
   b.firstChild.replaceWith(icon(permit?"cloud":"lock"));
-  b.querySelector("span").textContent=permit?state.providers[settings.provider].title+" · 1 вопрос":"Локально";
-  b.title=permit?"Отправить один вопрос со сводкой":"Локальные проверки без отправки данных";
+  b.querySelector("span").textContent=permit?state.providers[settings.provider].title+" · 1 вопрос":state?.mcp?.active?"Чат · локально":"Локально";
+  b.title=permit?"Отправить один вопрос со сводкой":"Встроенный чат на этом компьютере";
 }
 function clearProvider(){
   settings={provider:"local"};permit=false;$("#key").value="";$("#share").checked=false;providerBadge();
@@ -866,6 +963,14 @@ function bind(){
   document.querySelectorAll("[data-close]").forEach(n=>n.onclick=()=>n.closest("dialog").close());
   $("#notice button").onclick=()=>tell();
   $("#more").onclick=()=>show("#menu");
+  $("#connect").onclick=mcpDialog;
+  $("#mcpClient").onchange=()=>{
+    $("#mcpConsent").checked=false;$("#mcpConsent").disabled=!$("#mcpClient").value;
+    $("#mcpGrant").disabled=true;
+  };
+  $("#mcpConsent").onchange=()=>{$("#mcpGrant").disabled=!$("#mcpConsent").checked||!$("#mcpClient").value};
+  $("#mcpForm").onsubmit=e=>{e.preventDefault();setMcp(true)};
+  $("#mcpRevoke").onclick=()=>setMcp(false);
   $("#details").onclick=$("#statsBtn").onclick=stats;
   $("#reload").onclick=$("#sourceBtn").onclick=()=>load(state?"reload":"state");
   $("#exampleBtn").onclick=()=>load("example");$("#frameBtn").onclick=()=>load("frame");
@@ -895,6 +1000,8 @@ bind();
 if(token&&location.protocol==="http:"){
   load();
   setInterval(watchEditor,900);
+  setInterval(watchMcp,1800);
+  window.addEventListener("pagehide",endMcp);
   setInterval(()=>request("/ping").catch(()=>tell("Панель отключена. Нажмите «Узел» в SCAD++.")),45000);
 }else{
   $("#busy").hidden=true;

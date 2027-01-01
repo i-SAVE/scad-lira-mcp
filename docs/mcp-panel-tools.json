@@ -1,0 +1,271 @@
+{
+  "tools": [
+    {
+      "name": "read_model",
+      "description": "Сводка разрешённой схемы SCAD++ и границы проверки. Без доступа возвращает MCP_DISCONNECTED.",
+      "inputSchema": {
+        "properties": {},
+        "type": "object",
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "run_check",
+      "description": "Повторно проверить геометрию и состав групп текущего снимка. Не обновляет снимок из редактора.",
+      "inputSchema": {
+        "properties": {},
+        "type": "object",
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "uzel_issues",
+      "description": "Страница замечаний по узлам и КЭ с кодами правил. Проверьте полноту в coverage.",
+      "inputSchema": {
+        "properties": {
+          "offset": {
+            "default": 0,
+            "maximum": 3000000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "limit": {
+            "default": 20,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object",
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "find_intersections",
+      "description": "Пересечения осей двухузловых КЭ. Поверхности и объёмы не проверяются. Учитывайте поле coverage.",
+      "inputSchema": {
+        "properties": {
+          "offset": {
+            "default": 0,
+            "maximum": 3000000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "limit": {
+            "default": 20,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object",
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "find_group_gaps",
+      "description": "Кандидаты на перенос назначений при разбиении пластин. До 32 групп, назначение сверяет инженер.",
+      "inputSchema": {
+        "properties": {
+          "offset": {
+            "default": 0,
+            "maximum": 3000000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "limit": {
+            "default": 20,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object",
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "inspect_group",
+      "description": "Сверить состав группы и указанные КЭ. Возвращает допустимый diff с candidate_id, если он найден.",
+      "inputSchema": {
+        "properties": {
+          "group": {
+            "description": "Номер группы КЭ",
+            "maximum": 100000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "elements": {
+            "anyOf": [
+              {
+                "description": "До 50 разных номеров КЭ для сверки",
+                "items": {
+                  "maximum": 3000000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "group"
+        ],
+        "type": "object",
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_repair_rules",
+      "description": "Локальный справочник без данных проекта. Для групп используйте assignment_transfer.",
+      "inputSchema": {
+        "properties": {
+          "code": {
+            "default": "",
+            "maxLength": 60,
+            "type": "string"
+          }
+        },
+        "type": "object",
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "propose_group_edit",
+      "description": "Отправить проверенный diff в «Узел» для решения инженера. Повтор безопасен. Файл не меняется.",
+      "inputSchema": {
+        "properties": {
+          "group": {
+            "description": "Номер группы КЭ",
+            "maximum": 100000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "candidate_id": {
+            "pattern": "^[a-f0-9]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "group",
+          "candidate_id"
+        ],
+        "type": "object",
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_proposal_status",
+      "description": "Узнать статус карточки в текущем сеансе. list_only означает сохранение только списка КЭ.",
+      "inputSchema": {
+        "properties": {
+          "proposal_id": {
+            "pattern": "^[a-f0-9]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "proposal_id"
+        ],
+        "type": "object",
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    }
+  ]
+}

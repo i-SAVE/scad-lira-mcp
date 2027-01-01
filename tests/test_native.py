@@ -244,6 +244,44 @@ class NativeSessionTests(unittest.TestCase):
         self.after.digest = file_digest(job.copy)
         return job
 
+    def test_mcp_can_follow_but_cannot_approve_native_copy(self):
+        from uzel.review_link import request
+
+        self.post("mcp-start", dict(revision=self.revision, consent=True, client="local"))
+        candidate = request("local", "inspect_group", group=1, elements=[])["candidate"]
+        row = request("local", "propose_group_edit", group=1, candidate_id=candidate["candidate_id"])
+        self.assertFalse(self.launch.called)
+
+        def status(phase):
+            state = request("local", "get_proposal_status", proposal_id=row["proposal_id"])
+            self.assertEqual(state["status"], phase)
+            self.assertFalse(state["original_written"])
+            self.assertFalse(set(state) & {"nonce", "token", "file", "secret", "path", "sha256", "revision"})
+            return state
+
+        status("awaiting_engineer")
+        job = self.stage()
+        self.ready()
+        ready = status("ready")
+        self.assertNotIn(self.confirm["nonce"], json.dumps(ready))
+        self.assertFalse(self.future.done())
+        self.post("approve-spr", self.confirm)
+        self.assertTrue(self.future.result(timeout=3))
+        with patch.object(NativeEdit, "_watch"):
+            self.editor("applied")
+        status("save")
+        job.copy.write_bytes(b"synthetic new group")
+        self.after.digest = file_digest(job.copy)
+        with patch("uzel.native_edit.read_spr", return_value=self.after):
+            job.verify()
+        verified = status("verified")
+        self.assertTrue(verified["verified_copy"])
+        self.assertEqual((verified["active_after"], verified["added"], verified["removed"]), (105, 12, 0))
+        job.result.write_bytes(b"unexpected change")
+        with self.assertRaisesRegex(ValueError, "REVIEW_FAILED"):
+            status("verified")
+        self.assertEqual(self.path.read_bytes(), self.data)
+
     def test_end_to_end_and_read_only_report(self):
         job = self.saved()
         with patch("uzel.native_edit.read_spr", return_value=self.after) as read:

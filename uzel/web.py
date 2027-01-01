@@ -17,6 +17,7 @@ from .assistant import answer, options
 from .bridge import matching_metrics
 from .checks import Review, report
 from .model import MAX_BYTES, DEMO, parse, read
+from .review_link import BAD, NO_LINK, ROUTE, ReviewError
 from .sidebar import Sidebar, load_review
 
 ASSETS = {"/": ("index.html", "text/html"), "/panel": ("panel.html", "text/html"),
@@ -49,6 +50,19 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def reject_unread(self, status, data, mime="application/json"):
+        # Closing a socket with an unread POST body can reset it on Windows
+        # before the peer receives the rejection. Never parse an untrusted body.
+        if "Transfer-Encoding" not in self.headers and len(self.headers.get_all("Content-Length", [])) == 1:
+            try:
+                size = int(self.headers["Content-Length"])
+                if 0 < size <= 8192:
+                    self.connection.settimeout(1)
+                    self.rfile.read(size)
+            except (OSError, ValueError):
+                pass
+        self.output(status, data, mime)
+
     def valid_host(self):
         return self.headers.get("Host") == self.server.host
 
@@ -67,7 +81,7 @@ class Handler(BaseHTTPRequestHandler):
                 or self.headers.get("X-Uzel") is not None or not job
                 or not job.accepts(self.headers.get("X-Uzel-Editor"))
                 or self.headers.get("Content-Length", "0") != "0" or self.headers.get("Transfer-Encoding")):
-            return self.output(403, b"STOP", "text/plain")
+            return self.reject_unread(403, b"STOP", "text/plain")
         op = self.path[len("/editor/"):]
         try:
             if op == "claim":
@@ -85,13 +99,48 @@ class Handler(BaseHTTPRequestHandler):
                 job.abort("Редактор не подтвердил данные. Не сохраняйте рабочую копию.")
             self.output(409, b"STOP", "text/plain")
 
+    def review_post(self):
+        # The stdio client never receives browser or editor credentials.
+        server = self.server
+        if (not server.sidebar or not self.valid_host() or "Origin" in self.headers
+                or "X-Uzel" in self.headers or "X-Uzel-Editor" in self.headers
+                or "Transfer-Encoding" in self.headers
+                or self.headers.get_content_type() != "application/json"
+                or len(self.headers.get_all("Content-Length", [])) != 1
+                or len(self.headers.get_all("X-Uzel-MCP", [])) != 1):
+            return self.reject_unread(403, {"error": NO_LINK})
+        try:
+            size = int(self.headers["Content-Length"])
+            if not 0 < size <= 4096:
+                return self.reject_unread(413, {"error": BAD})
+            self.connection.settimeout(5)
+            raw = self.rfile.read(size)
+            if len(raw) != size:
+                return self.output(400, {"error": BAD})
+            payload = json.loads(raw)
+        except (ValueError, RecursionError, OSError):
+            return self.output(400, {"error": BAD})
+        try:
+            with server.lock:
+                side = server.side
+                if not side or not side.link.accepts(self.headers["X-Uzel-MCP"]):
+                    return self.output(403, {"error": NO_LINK})
+                result = side.link.call(side, payload)
+        except ReviewError as exc:
+            return self.output(409, {"error": str(exc)})
+        except (ArithmeticError, LookupError, TypeError, ValueError, MemoryError, OSError, RecursionError):
+            return self.output(409, {"error": "REVIEW_FAILED · Проверьте состояние схемы в «Узле»."})
+        return self.output(200, result)
+
     def do_POST(self):
         server = self.server
+        if self.path == ROUTE:
+            return self.review_post()
         if self.path.startswith("/editor/"):
             return self.editor_post()
         if (not self.valid_host() or self.headers.get("Origin") != "http://" + server.host or
                 not hmac.compare_digest(self.headers.get("X-Uzel", "").encode(), server.token.encode())):
-            return self.output(403, {"error": "Откройте панель через программу запуска."})
+            return self.reject_unread(403, {"error": "Откройте панель через программу запуска."})
         try:
             size = int(self.headers.get("Content-Length", "0"))
             if not 0 <= size <= (MAX_BYTES if self.path == "/import" else 80_000):
@@ -155,12 +204,20 @@ class Panel(ThreadingHTTPServer):
         self.url = f"http://{self.host}/#{self.token}"
 
     def replace(self, review, path, mode):
-        if getattr(self, "side", None) and self.side.busy_edit():
-            raise ValueError("Сначала завершите или отмените правку в SCAD++.")
+        if getattr(self, "side", None):
+            if self.side.busy_edit():
+                raise ValueError("Сначала завершите или отмените правку в SCAD++.")
+            self.side.link.stop()
         self.review = review
         self.current_path = path
         self.mode = mode
         self.side = None
+
+    def server_close(self):
+        with self.lock:
+            if self.side:
+                self.side.link.stop()
+        super().server_close()
 
     def reload(self):
         review = load_review(self.path, example=self.example) if self.sidebar else Review(read(self.path))
@@ -173,6 +230,16 @@ class Panel(ThreadingHTTPServer):
         with self.lock:
             if self.side is None:
                 self.side = Sidebar(self.review, self.current_path, self.mode)
+            if self.sidebar and command in ("mcp-start", "mcp-stop", "mcp-info"):
+                self.side.require_current(body)
+                link = self.side.link
+                if command == "mcp-info":
+                    return link.info(touch=True)
+                if command == "mcp-start":
+                    link.start(self.side, self.server_port, body)
+                else:
+                    link.stop()
+                return self.side.state()
             if command == "stage-spr":
                 self.side.project_hint = self.project_hint if self.current_path == self.path else None
                 return self.side.stage_project(body, self.server_port)
@@ -206,6 +273,7 @@ class Panel(ThreadingHTTPServer):
                 if command == "check":
                     self.side.dismissed = previous.dismissed
                     self.side.saved = previous.saved
+                    self.side.link.submissions = previous.link.submissions
                 return self.side.state()
             return self.side.handle(command, body)
 

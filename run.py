@@ -26,6 +26,9 @@ def main():
     group.add_argument("--scad", action="store_true", help="Последний экспорт из SCAD++")
     group.add_argument("--scad-test", action="store_true", help="Отдельный тестовый снимок из SCAD++")
     group.add_argument("--incoming", type=Path, help=argparse.SUPPRESS)
+    group.add_argument("--panel", action="store_true", help="MCP с временным доступом через «Узел»")
+    from uzel.review_link import CLIENTS
+    parser.add_argument("--client", choices=tuple(CLIENTS), help="Профиль клиента для mcp --panel")
     parser.add_argument("--closed-ms", type=int, help=argparse.SUPPRESS)
     parser.add_argument("--reference", type=Path, help="Доверенный SPR для сравнения со снимком расширения")
     parser.add_argument("--probe-original", action="store_true",
@@ -33,6 +36,13 @@ def main():
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--no-open", action="store_true", help="Вывести локальную ссылку и ждать Ctrl+C")
     args = parser.parse_args()
+    if args.panel or args.client:
+        if (args.mode != "mcp" or not args.client or not args.panel or args.reference or args.port
+                or args.closed_ms is not None or args.probe_original or args.no_open):
+            parser.error("Ожидается mcp --panel --client ПРОФИЛЬ без пути, порта или параметров экспорта.")
+        from uzel.mcp_panel import build_panel
+        build_panel(args.client).run(transport="stdio")
+        return 0
     if args.reference and (args.mode not in ("compare", "mcp") or args.reference.suffix.lower() != ".spr"):
         parser.error("--reference принимает SPR только в режимах compare и mcp.")
     if args.mode == "compare" and not (args.reference and (args.scad or args.scad_test or args.model)):

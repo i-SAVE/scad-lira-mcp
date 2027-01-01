@@ -14,7 +14,9 @@ from .model import DEMO, read
 from .native_edit import NativeEdit, TERMINAL
 from .patterns import PERIMETER, point
 from .review_copy import Source, prior_folders, save_list, verified_previous
+from .review_link import CLIENTS, ReviewLink
 from .revision import EPS_METRES
+from .scad21 import sha256
 
 RELOAD = "Схема или карточка изменилась. Обновите панель."
 LOCAL_SCOPE = "Рабочая копия списка КЭ. Проект SCAD++ и нагрузки не изменяются."
@@ -75,6 +77,9 @@ class Sidebar:
         self.review, self.path, self.mode = review, path, mode
         mesh = review.mesh
         self.source = Source(path, mesh, synthetic=mode == "example")
+        if mode == "frame" and path == DEMO:
+            self.source.digest = sha256(path)
+        self.link = ReviewLink()
         self.metrics = matching_metrics(path, review) if path else None
         self.groups = dict(group_rows(mesh))
         self.known_groups = (bool(self.groups) or "group_count" in mesh.meta
@@ -123,10 +128,15 @@ class Sidebar:
         cards = []
         for key, card in self.cards.items():
             status = "saved" if key in self.saved else "dismissed" if key in self.dismissed else "pending"
+            submission = self.link.submissions.get(key)
+            if submission and status == "pending" and submission["state"] in ("declined", "cancelled"):
+                submission = None
             cards.append(dict(card_packet(card), status=status, result=self.saved.get(key),
+                              requested_by=submission["label"] if submission else None,
                               prior=status == "pending" and bool(prior_folders(key))))
         return {"revision": self.revision, "title": title, "mode": self.mode, "summary": summary,
                 "supports_editor": self.supports_editor(), "edit": self.job.state() if self.job else None,
+                "mcp": self.link.info(), "mcp_clients": CLIENTS if self.link.supports(self) else {},
                 "groups": len(self.groups) if self.known_groups else None,
                 "cards": cards, "more_possible": len(cards) >= MAX_CARDS, "issues": issues,
                 "providers": options(), "metrics": self.metrics, "group_ms": self.group_ms}
@@ -279,6 +289,8 @@ class Sidebar:
                 self.job.approve(body)
             elif command == "stop-spr":
                 self.job.abort("Правка отменена. Состав группы не менялся.", cancel=True)
+                if key in self.link.submissions:
+                    self.link.submissions[key]["state"] = "cancelled"
             else:
                 folder = self.job.verified_file().parent
                 if os.name == "nt":
@@ -325,6 +337,8 @@ class Sidebar:
         elif command == "cancel":
             self.pending.pop(key, None)
             self.dismissed.add(key)
+            if key in self.link.submissions:
+                self.link.submissions[key]["state"] = "declined"
         elif key in self.dismissed:
             raise ValueError(RELOAD)
         elif command == "reopen":
@@ -347,6 +361,8 @@ class Sidebar:
                     set(body) != {"revision", "key", "nonce", "confirmed"}):
                 raise ValueError("Подтвердите состав рабочей копии ещё раз.")
             self.saved[key] = save_list(self.review.mesh, self.source, card)
+            if key in self.link.submissions:
+                self.link.submissions[key]["state"] = "list_only"
         else:
             raise ValueError("Неизвестная команда панели.")
         return self.state()

@@ -93,6 +93,20 @@ class SidebarTests(unittest.TestCase):
         self.post("state", [], 400)
         self.assertFalse(self.folder.exists())
 
+    def test_grant_rejects_changed_snapshot_and_keeps_captions_private(self):
+        from uzel.review_link import request
+        self.post("mcp-start", dict(revision=self.state["revision"], client="local", consent=True))
+        before = request("local", "inspect_group", group=1, elements=[])
+        self.assertNotIn("Private caption", json.dumps(before))
+        self.path.write_bytes(self.path.read_bytes().replace(b"Private", b"Another"))
+        with self.assertRaisesRegex(ValueError, "STALE_REVIEW"):
+            request("local", "propose_group_edit", group=1, candidate_id=before["candidate"]["candidate_id"])
+        with self.assertRaisesRegex(ValueError, "MCP_DISCONNECTED"):
+            request("local", "read_model")
+        self.assertFalse(self.panel.side.link.submissions)
+        self.assertFalse(self.post("state")["mcp"]["active"])
+        self.assertFalse(self.folder.exists())
+
     def test_read_only_packet_and_scoped_neighbourhood(self):
         card, = self.state["cards"]
         self.assertEqual(card["caption"], "Private caption")
