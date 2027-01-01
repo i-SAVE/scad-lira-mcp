@@ -95,6 +95,11 @@ def _parse(stream):
         raise ValueError("Отсутствует таблица групп КЭ.")
     elif "groups" in footer:
         mesh.meta["notes"] = ["Состав групп КЭ недоступен. Проверьте проект через ScadAPI."]
+    if "loading" in footer:
+        raw = footer["loading"]
+        if not isinstance(raw, str) or not raw.isascii() or len(raw) > 500_000:
+            raise ValueError("Повреждена контрольная запись загружений.")
+        mesh.meta["editor_loading_sha256"] = hashlib.sha256(raw.encode("ascii")).hexdigest()
     if "groups_ms" in footer:
         mesh.meta["groups_ms"] = number(footer["groups_ms"], 0)
     mesh.meta.update(raw_nodes=fields["raw_nodes"], raw_elements=fields["raw_elements"],

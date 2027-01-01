@@ -88,6 +88,13 @@ time{font-size:12px;color:var(--secondary);margin-left:auto}
 .actions{display:flex;align-items:center;justify-content:space-between;gap:2px;margin:14px -6px 0 0;font-size:13px}
 .actions button:not(.primary){padding:6px 7px}
 .actions .icon{width:14px;height:14px}
+.actions.native{flex-wrap:wrap;row-gap:5px}
+.actions.native button{white-space:nowrap}
+.actions.native .primary{padding-inline:11px}
+@media(max-width:350px){
+  .actions.native .primary{flex-basis:100%}
+}
+.card:focus-visible{outline-offset:-2px}
 .context{margin:13px 0 3px;border-top:1px solid var(--line);font-size:13px}
 .context p+p,.context h3+p{margin-top:8px}
 .why-title{display:flex;align-items:center;justify-content:space-between;margin-right:-6px;padding-block:4px;
@@ -168,6 +175,17 @@ input[type=checkbox]{accent-color:var(--active);flex-shrink:0;width:16px;height:
 @media(min-height:755px) and (max-height:811px){
  header{height:54px}main{padding-top:4px;padding-bottom:8px}#subject{margin-bottom:15px}#timeline{gap:8px;margin-bottom:16px}
  .card{padding-block:15px 12px}.pair{margin-top:12px}.navigator{margin-block:4px}
+}
+@media(max-height:860px){
+ #shell.has-edit header{height:51px}
+ #shell.has-edit main{padding-block:3px 6px}
+ #shell.has-edit #subject{margin-bottom:13px}
+ #shell.has-edit #timeline{gap:7px;margin-bottom:14px}
+ #shell.has-edit .card{padding-block:13px 10px}
+ #shell.has-edit .pair{margin-top:11px}
+ #shell.has-edit .diagram{height:66px}
+ #shell.has-edit .navigator{margin-block:4px}
+ #shell.has-edit .actions{margin-top:10px}
 }
 @media(max-height:754px){
  header{height:49px}main{padding-top:2px}#subject{margin-bottom:14px}#timeline{gap:7px;margin-bottom:13px}
@@ -274,8 +292,9 @@ input[type=checkbox]{accent-color:var(--active);flex-shrink:0;width:16px;height:
   <p id="change" class="mono wrap"></p>
   <p>Подтвердите, что группа должна охватывать всё перекрытие с этой жёсткостью.</p>
   <p class="small" id="backup"></p>
-  <p class="small">Проект SCAD++ и нагрузки останутся без изменений. Для переноса в проект нужна отдельная проверка инженера.</p>
+  <p class="small" id="scope">Проект SCAD++ и нагрузки останутся без изменений. Для переноса в проект нужна отдельная проверка инженера.</p>
   <div class="actions"><button id="back" data-close>Назад</button><button id="approve" class="primary">Применить к копии</button></div>
+  <button class="previous" id="listOnly" hidden>Сохранить только список КЭ</button>
 </dialog>
 <dialog id="settings" aria-labelledby="settingsTitle">
   <div class="modal-title"><h2 id="settingsTitle">Помощник</h2><button class="ico" data-close data-icon="close" aria-label="Закрыть"></button></div>
@@ -380,8 +399,15 @@ function timeline(){
   const s=state.summary,m=state.metrics;
   $("#timeline").replaceChildren();
   if(s.diagnostic){step("Проверка недоступна");return}
-  step("Схема прочитана",m?seconds(m.export_ms+m.parse_ms):"");
   const count=state.groups;
+  if(state.edit){
+    const n=state.edit;
+    step("Проверены группы КЭ · "+fmt(count),seconds(state.group_ms));
+    step("Бэкап исходного SPR создан");
+    step(phases[n.phase],n.phase==="verified"?seconds(n.seconds*1000):"",Boolean(nativeBusy()));
+    return;
+  }
+  step("Схема прочитана",m?seconds(m.export_ms+m.parse_ms):"");
   if(count!=null)step("Сверка групп КЭ · "+fmt(count),seconds(state.group_ms));
   else step(s.coverage.complete?"Геометрия проверена":"Геометрия проверена частично",seconds(s.check_seconds*1000));
   const pending=state.cards.filter(c=>c.status==="pending");
@@ -484,7 +510,7 @@ function figures(c){
   prev.disabled=next.disabled=c.patches.length===1;
   block.append(pair,nav);select(0);return {block,choices,plan,showPlan};
 }
-function explanation(c,choices,plan){
+function explanation(c,choices,plan,verified){
   const box=el("div","context");box.hidden=true;box.id="why-"+c.key;
   const bar=el("div","why-title");
   bar.append(el("h3","","Почему эти КЭ"),arrow("close","Закрыть объяснение",()=>{
@@ -502,13 +528,78 @@ function explanation(c,choices,plan){
   }else{
     box.append(el("p","","Это гипотеза по одной сетке. Без ранней версии соответствие исходным КЭ не подтверждено."));
   }
-  box.append(el("p","","Добавляйте КЭ, если группа охватывает всё перекрытие с этой жёсткостью. Если это специальная выборка, пропуск может быть намеренным."),
-    el("p","small","Рисунок показывает состав группы на текущей сетке. Геометрия не меняется. Равнодействующие и динамика не проверялись."));
-  box.append(btn("Сохранить разбор с планом",()=>task("Собираю разбор группы…",async()=>{
+  if(verified){
+    box.append(el("p","","Сетка, жёсткости и другие группы сохранены. Все старые ссылки остались в группе."),
+      el("p","small","Знаки и контрольные равнодействующие нагрузок совпали. Расчёт динамики не запускался."));
+  }else{
+    box.append(el("p","","Добавляйте КЭ, если группа охватывает всё перекрытие с этой жёсткостью. Для специальной выборки пропуск может быть намеренным."),
+      el("p","small","Рисунок показывает состав группы на текущей сетке. Геометрия не меняется. Решатель не запускался."));
+  }
+  box.append(btn(verified?"Сохранить отчёт с планом":"Сохранить разбор с планом",()=>task("Собираю разбор группы…",async()=>{
     const r=await api("group-report",{key:c.key});
     download("Uzel-group-"+c.key+".local.html",r.html,"text/html");
   }),"previous","download"));
   return box;
+}
+function nativeBusy(edit=state?.edit){
+  return edit && !["cancelled","failed","verified"].includes(edit.phase);
+}
+const phases={opening:"Ожидаю «Узел» в копии",matching:"Сверяю копию с источником",
+  ready:"Жду подтверждения в этой панели",authorised:"Передаю команду в SCAD++",
+  writing:"Обновляю группу в SCAD++",save:"Ожидаю сохранения копии",
+  checking:"Повторно проверяю SPR",verified:"Копия SPR проверена",
+  cancelled:"Правка отменена",failed:"Копия не подтверждена"};
+function editControls(c,article,actions,explain){
+  const n=state.edit, phase=n.phase;
+  actions.classList.add("native");
+  const note=text=>article.append(el("p","scope small wrap",text));
+  const stop=()=>task("Отменяю правку…",async()=>render(await api("stop-spr",{key:c.key})));
+  article.append(el("p","scope mono wrap",n.file));
+  if(phase==="opening"){
+    note("В окне копии откройте «Расчётная схема» и нажмите «Узел» на панели расширений. Вернитесь сюда для подтверждения.");
+  }else if(phase==="matching"){
+    note("Проверяю путь, резервную копию, узлы, КЭ и все группы.");
+  }else if(phase==="ready"){
+    note("Исходник · "+n.source+". Меняется только состав группы в копии. Старые ссылки сохранятся. На подтверждение есть 2 минуты.");
+    actions.append(btn("Применить в SCAD++",()=>task("Передаю правку…",async()=>{
+      render(await api("approve-spr",{key:c.key,nonce:n.nonce,confirmed:true}));
+    }),"primary"));
+  }else if(phase==="save"){
+    note("Группа изменена в редакторе. Нажмите Ctrl+S в окне этой копии. После сохранения проверка начнётся автоматически.");
+  }else if(phase==="checking"){
+    note("Читаю сохранённый SPR через ScadAPI. Сверяю группы, геометрию, знаки и контрольные суммы сил.");
+  }else if(phase==="verified"){
+    note("Сверено "+fmt(n.records)+" записей нагрузок. Замечаний по геометрии — "+fmt(n.report)+". Отчёт с планом в папке.");
+    note("Поиск по исходнику. Перейти к копии в панели?");
+    actions.append(btn("К копии",()=>load("view-spr"),"primary"),
+      btn("Папка",()=>task("Открываю папку…",()=>api("folder-spr",{key:c.key})),"","folder"));
+  }else if(phase==="failed"||phase==="cancelled"){
+    note(n.message);
+    actions.append(btn("Начать заново",()=>prepare(c),"primary"));
+  }else note("Дождитесь ответа SCAD++. Пока не сохраняйте копию.");
+  if(["opening","matching","ready"].includes(phase))actions.append(btn("Отменить",stop));
+  actions.append(explain);
+}
+function showCard(key){
+  const card=$("#group-"+key),feed=$("#feed");
+  if(!card)return;
+  if(feed.scrollHeight<=feed.clientHeight+1)feed.scrollTop=0;
+  else if(card.offsetHeight<=feed.clientHeight)card.scrollIntoView({block:"nearest"});
+  else card.querySelector(".actions")?.scrollIntoView({block:"nearest"});
+}
+let polling=false;
+async function watchEditor(){
+  if(!nativeBusy()||working||polling)return;
+  polling=true;
+  const old=state;
+  try{
+    const packet=await api("state");
+    if(!working&&state===old&&(packet.edit?.phase!==old.edit.phase||packet.revision!==old.revision)){
+      render(packet);
+      showCard(old.edit.key);
+    }
+  }catch(error){tell(error.message)}
+  finally{polling=false}
 }
 function makeCard(c){
   const article=el("article","card");article.id="group-"+c.key;article.tabIndex=-1;
@@ -520,18 +611,29 @@ function makeCard(c){
       btn("Вернуть предложение",()=>change("restore","Возвращаю предложение…"),"","sync"));
     return article;
   }
-  const done=c.status==="saved";
-  article.append(el("h2","",done?title+" · Копия готова":"Добавить "+fmt(c.add.length)+" КЭ в группу № "+c.key));
+  const job=state.edit?.key===c.key?state.edit:null;
+  const done=c.status==="saved"&&!job;
+  const verified=job?.phase==="verified";
+  article.append(el("h2","",verified?title+" · SPR проверен":done?title+" · Список готов":"Добавить "+fmt(c.add.length)+" КЭ в группу № "+c.key));
   if(c.caption)article.append(el("p","caption wrap",c.caption));
-  const {block,choices,plan,showPlan}=figures(c),why=explanation(c,choices,plan),actions=el("div","actions");
+  const {block,choices,plan,showPlan}=figures(c),why=explanation(c,choices,plan,verified),actions=el("div","actions");
   const explain=btn("Объясни",()=>{
     why.hidden=!why.hidden;explain.textContent=why.hidden?"Объясни":"Свернуть";
     explain.setAttribute("aria-expanded",String(!why.hidden));
     if(!why.hidden){showPlan();why.scrollIntoView({block:"start"})}else article.scrollIntoView({block:"nearest"});
   });
   explain.setAttribute("aria-controls",why.id);explain.setAttribute("aria-expanded","false");
-  const added=el("p","delta");added.append(el("span","",done?"В копии списка":"Включить"),el("span","mono",delta));
+  const added=el("p","delta");added.append(el("span","",verified?"Включены":done?"В копии списка":"Включить"),el("span","mono",delta));
   article.append(block,added);
+  if(job){
+    editControls(c,article,actions,explain);
+    article.append(actions,why);
+    return article;
+  }
+  if(nativeBusy()||state.edit?.phase==="verified"){
+    article.append(el("p","scope small","Предложение для исходной схемы. Перечитайте проверенный SPR перед следующей правкой."));
+    return article;
+  }
   if(done){
     article.classList.add("saved");
     article.append(el("p","scope small",c.result.reopened?"Список повторно сверен. SPR не изменён.":"Список проверен. Проект не изменён."),
@@ -540,14 +642,32 @@ function makeCard(c){
     actions.append(btn("Список",list,"primary","download"));
     if(c.result.can_open)actions.append(btn("Папка",()=>task("Открываю папку…",()=>api("folder",{key:c.key})),"","folder"));
   }else{
-    article.append(el("p","scope small","Только копия списка. SPR не изменится."));
+    article.append(el("p","scope small",state.supports_editor?"Копия SPR с бэкапом и повторной проверкой.":"Только копия списка. SPR не изменится."));
     actions.append(btn("Применить",()=>prepare(c),"primary"),btn("Отменить",()=>change("cancel","Отменяю предложение…")));
   }
   actions.append(explain);article.append(actions);
+  if(done&&state.supports_editor)article.append(btn("Изменить копию SPR",()=>prepare(c),"previous","layers"));
   if(c.prior)article.append(btn("Сверить прошлый список",()=>change("reopen","Сверяю копию со снимком…"),"previous","file"));
   article.append(why);return article;
 }
-function prepare(c){
+function prepare(c,listOnly=false){
+  const native=state.supports_editor&&!listOnly;
+  $("#listOnly").hidden=!native||c.status==="saved";
+  $("#confirmTitle").textContent=native?"Открыть копию в SCAD++?":"Сохранить список КЭ?";
+  $("#approve").textContent=native?"Открыть копию":"Применить к копии";
+  $("#scope").textContent=native?
+    "В окне копии нажмите «Узел». Правку нужно будет подтвердить здесь. После этого сохраните копию в SCAD++ клавишами Ctrl+S.":
+    "Это отдельный список номеров. SPR и нагрузки останутся без изменений.";
+  if(native){
+    approval={key:c.key,scope:"spr-copy"};
+    $("#target").textContent="Группа № "+c.key+" · "+fmt(c.before)+" → "+fmt(c.after)+" КЭ";
+    $("#change").textContent="Добавить КЭ "+c.added;
+    $("#backup").textContent=(state.summary.snapshot_started_ms?"Сверю снимок с сохранённым SPR. ":"")+
+      "Сохраню бэкап и открою рабочую копию. Исходный SPR останется без изменений.";
+    $("#listOnly").onclick=()=>{approval=null;$("#confirm").close();prepare(c,true)};
+    show("#confirm");$("#back").focus();
+    return;
+  }
   task("Проверяю исходный файл…",async()=>{
     const r=await api("prepare",{key:c.key});
     approval={nonce:r.nonce,key:r.key};
@@ -561,6 +681,13 @@ function prepare(c){
 function apply(){
   if(!approval||working)return;
   const selected=approval;approval=null;$("#confirm").close();
+  if(selected.scope==="spr-copy"){
+    task("Сверяю SPR, нагрузки и резервную копию…",async()=>{
+      render(await api("stage-spr",selected));
+      showCard(selected.key);
+    });
+    return;
+  }
   task("Сохраняю копию и сверяю список…",async()=>{
     render(await api("apply",{...selected,confirmed:true}));
     $("#group-"+selected.key)?.scrollIntoView({block:"nearest"});
@@ -596,6 +723,7 @@ function findings(){
 function render(packet,reset=false){
   if(state?.revision!==packet.revision)cache.clear();
   state=packet;const s=state.summary;
+  $("#shell").classList.toggle("has-edit",Boolean(state.edit));
   if(reset){clearChat();clearProvider();$("#feed").scrollTop=0;$("#question").value="";resize()}
   $("#subject").hidden=$("#section").hidden=false;
   $("#title").textContent=$("#title").title=state.title;
@@ -603,6 +731,8 @@ function render(packet,reset=false){
   $("#counts").textContent=s.diagnostic?"Геометрия недоступна":
     fmt(s.nodes)+" "+plural(s.nodes,"узел","узла","узлов")+"  ·  "+fmt(s.elements)+" КЭ";
   $("#find").disabled=Boolean(s.diagnostic);
+  for(const name of ["reload","more","check"])$("#"+name).disabled=Boolean(nativeBusy());
+  $("#check").title=state.edit?.phase==="verified"?"Перечитать проверенную копию":"Повторить проверку";
   $("#kind option[value=groups]").disabled=state.groups==null;
   timeline();$("#cards").replaceChildren(...state.cards.map(makeCard));findings();
 }
@@ -740,16 +870,16 @@ function bind(){
   $("#reload").onclick=$("#sourceBtn").onclick=()=>load(state?"reload":"state");
   $("#exampleBtn").onclick=()=>load("example");$("#frameBtn").onclick=()=>load("frame");
   $("#importBtn").onclick=()=>$("#file").click();$("#file").onchange=importFile;
-  $("#check").onclick=()=>load("check");
+  $("#check").onclick=()=>load(state.edit?.phase==="verified"?"view-spr":"check");
   $("#find").onclick=()=>lookup();
   $("#lookupForm").onsubmit=e=>{e.preventDefault();search()};
   $("#lookup").onclose=()=>{searchId++;$("#lookResult").replaceChildren()};
   $("#report").onclick=()=>task("Собираю отчёт…",async()=>download("Uzel-report.local.txt",(await api("report")).text));
   $("#approve").onclick=apply;
   $("#confirm").onclose=()=>{
-    if(!approval)return;
+    if(!approval||$("#confirm").open)return;
     const cancel=approval;approval=null;
-    api("discard",cancel).catch(err=>tell(err.message));
+    if(cancel.nonce)api("discard",cancel).catch(err=>tell(err.message));
   };
   $("#providerBtn").onclick=$("#settingsBtn").onclick=configure;
   $("#provider").onchange=providerFields;$("#settingsForm").onsubmit=saveProvider;
@@ -764,6 +894,7 @@ function bind(){
 bind();
 if(token&&location.protocol==="http:"){
   load();
+  setInterval(watchEditor,900);
   setInterval(()=>request("/ping").catch(()=>tell("Панель отключена. Нажмите «Узел» в SCAD++.")),45000);
 }else{
   $("#busy").hidden=true;

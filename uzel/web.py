@@ -1,4 +1,4 @@
-"""One local UI session, serving a fixed asset list and a read-only model."""
+"""A local review session and an isolated, authenticated SCAD copy workflow."""
 
 import base64
 import hashlib
@@ -58,8 +58,37 @@ class Handler(BaseHTTPRequestHandler):
         name, mime = ASSETS[self.path]
         self.output(200, (Path(__file__).with_name("static") / name).read_bytes(), mime)
 
+    def editor_post(self):
+        # This non-browser channel must not hold the panel lock while awaiting approval.
+        server = self.server
+        side = server.side
+        job = getattr(side, "job", None)
+        if (not self.valid_host() or self.headers.get("Origin") is not None
+                or self.headers.get("X-Uzel") is not None or not job
+                or not job.accepts(self.headers.get("X-Uzel-Editor"))
+                or self.headers.get("Content-Length", "0") != "0" or self.headers.get("Transfer-Encoding")):
+            return self.output(403, b"STOP", "text/plain")
+        op = self.path[len("/editor/"):]
+        try:
+            if op == "claim":
+                return self.output(200, job.claim(), "text/plain")
+            if op == "applied":
+                job.applied()
+            elif op in ("error-snapshot", "error-masses", "error-claim", "error-update",
+                        "error-controls", "error-ack"):
+                job.abort("SCAD++ прервал правку на этапе " + op[6:] + ". Не сохраняйте рабочую копию.")
+            else:
+                return self.output(404, b"STOP", "text/plain")
+            self.output(200, b"", "text/plain")
+        except (ValueError, KeyError, TypeError, IndexError, OSError, ArithmeticError, RecursionError) as exc:
+            if not isinstance(exc, ValueError) or op == "applied":
+                job.abort("Редактор не подтвердил данные. Не сохраняйте рабочую копию.")
+            self.output(409, b"STOP", "text/plain")
+
     def do_POST(self):
         server = self.server
+        if self.path.startswith("/editor/"):
+            return self.editor_post()
         if (not self.valid_host() or self.headers.get("Origin") != "http://" + server.host or
                 not hmac.compare_digest(self.headers.get("X-Uzel", "").encode(), server.token.encode())):
             return self.output(403, {"error": "Откройте панель через программу запуска."})
@@ -98,6 +127,8 @@ class Handler(BaseHTTPRequestHandler):
             self.output(400, {"error": "Неверный формат запроса."})
         except ValueError as exc:
             self.output(400, {"error": str(exc)})
+        except (ArithmeticError, MemoryError):
+            self.output(400, {"error": "Проверка не завершена. Рабочая копия не подтверждена."})
         except OSError:
             self.output(400, {"error": "Файл недоступен. Проверьте путь и свободное место на диске."})
 
@@ -107,6 +138,10 @@ class Panel(ThreadingHTTPServer):
         self.path = path
         self.lock = threading.RLock()
         self.sidebar = sidebar
+        self.project_hint = None
+        if sidebar and review is not None and metrics and os.name == "nt":
+            from .native_edit import _project_path
+            self.project_hint = _project_path(os.getppid())
         self.example = sidebar and path == DEMO and review is None
         if review is None:
             self.reload()
@@ -120,6 +155,8 @@ class Panel(ThreadingHTTPServer):
         self.url = f"http://{self.host}/#{self.token}"
 
     def replace(self, review, path, mode):
+        if getattr(self, "side", None) and self.side.busy_edit():
+            raise ValueError("Сначала завершите или отмените правку в SCAD++.")
         self.review = review
         self.current_path = path
         self.mode = mode
@@ -136,7 +173,25 @@ class Panel(ThreadingHTTPServer):
         with self.lock:
             if self.side is None:
                 self.side = Sidebar(self.review, self.current_path, self.mode)
+            if command == "stage-spr":
+                self.side.project_hint = self.project_hint if self.current_path == self.path else None
+                return self.side.stage_project(body, self.server_port)
+            if command == "view-spr":
+                self.side.require_current(body)
+                if self.side.job is None:
+                    raise ValueError("Нет проверенной копии.")
+                path = self.side.job.verified_file()
+                verified = load_review(path)
+                if verified.mesh.digest != self.side.job.log["verified_sha256"]:
+                    raise ValueError("Копия изменилась.")
+                self.replace(verified, path, "file")
+                self.path, self.example = path, False
+                self.project_hint = self.metrics = None
+                self.side = Sidebar(verified, path, "file")
+                return self.side.state()
             if command in ("reload", "frame", "example", "check"):
+                if self.side.busy_edit():
+                    raise ValueError("Дождитесь проверки или отмените правку в SCAD++.")
                 self.side.require_current(body)
                 previous = self.side
                 if command == "reload":
@@ -179,7 +234,7 @@ class Panel(ThreadingHTTPServer):
             self.open(mode == "panel")
 
             def expire():
-                while time.monotonic() - self.last_used < 300:
+                while time.monotonic() - self.last_used < 300 or (self.side and self.side.busy_edit()):
                     time.sleep(20)
                 self.shutdown()
 

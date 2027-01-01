@@ -8,10 +8,11 @@ import time
 from .assistant import answer, options
 from .bridge import matching_metrics
 from .checks import Review, label, report
+from .group_report import floor_plan, group_html
 from .groups import MAX_CARDS, active_list, caption, evidence, group_rows, proposals, ranges
 from .model import DEMO, read
+from .native_edit import NativeEdit, TERMINAL
 from .patterns import PERIMETER, point
-from .preview import MAX_WIRE_POINTS, _polylines, _straight
 from .review_copy import Source, prior_folders, save_list, verified_previous
 from .revision import EPS_METRES
 
@@ -57,39 +58,6 @@ def neighbourhood(review, card, part):
     return result
 
 
-def floor_plan(mesh, card):
-    """Return all boundary loops or no plan. Never pass a sampled perimeter as complete."""
-    if card["after"] > 150_000:
-        return []
-    _, elements = active_list(mesh, card)
-    boundary, interior = set(), set()
-    for key in elements:
-        i = mesh.eindex.get(key)
-        ids = mesh.incidence(i)
-        ring = [mesh.nindex.get(ids[j]) for j in PERIMETER[mesh.types[i]]]
-        if min(ring) < 0 or len(set(ring)) != len(ring):
-            return []
-        for j, a in enumerate(ring):
-            b = ring[j - 1]
-            edge = (a, b) if a < b else (b, a)
-            if edge in interior:
-                return []
-            if edge in boundary:
-                boundary.remove(edge)
-                interior.add(edge)
-            else:
-                boundary.add(edge)
-    if 2 * len(boundary) > MAX_WIRE_POINTS:
-        return []
-    paths = _polylines(boundary, mesh)
-    for line in paths:
-        # A closed chain may start at an arbitrary point along a straight edge.
-        if len(line) > 4 and line[0] == line[-1] and _straight(line[-2], line[0], line[1]):
-            line.pop(0)
-            line[-1] = line[0]
-    return [[xyz[:2] for xyz in line] for line in paths]
-
-
 def card_packet(card):
     return {**card, "added": ranges(card["add"]), "removed": ranges(card["retired"]),
             "patches": [dict(p, members=ranges(p["ids"])) for p in card["patches"]]}
@@ -113,6 +81,7 @@ class Sidebar:
                              or "counts/1" in getattr(mesh, "tables", {}))
         self.revision = secrets.token_urlsafe(16)
         self.pending = {}
+        self.job = self.project_hint = None
         self.saved = {}
         self.dismissed = set()
         start = time.monotonic()
@@ -124,6 +93,24 @@ class Sidebar:
             evidence(mesh, items)
         self.cards = {item["key"]: item for item in items}
         self.group_ms = round(1000 * (time.monotonic() - start), 2)
+
+    def supports_editor(self):
+        return bool(self.mode == "file" and self.path and os.name == "nt" and self.cards and (
+            self.path.suffix.lower() == ".spr" or self.review.mesh.meta.get("adapter") == "SCAD++ JScript v2"))
+
+    def busy_edit(self):
+        return self.job is not None and self.job.state()["phase"] not in TERMINAL
+
+    def stage_project(self, body, port):
+        self.require_current(body)
+        key = number(body)
+        if (not self.supports_editor() or self.busy_edit() or key in self.dismissed or key not in self.cards
+                or set(body) != {"revision", "key", "scope"} or body["scope"] != "spr-copy"
+                or self.job and self.job.phase == "verified"):
+            raise ValueError("Откройте свежий SPR и проверьте карточку.")
+        self.pending.clear()
+        self.job = NativeEdit.open(self, self.cards[key], port)
+        return self.state()
 
     def state(self):
         title = {"example": "Демо · Перекрытие", "frame": "Демо · Рама",
@@ -139,6 +126,7 @@ class Sidebar:
             cards.append(dict(card_packet(card), status=status, result=self.saved.get(key),
                               prior=status == "pending" and bool(prior_folders(key))))
         return {"revision": self.revision, "title": title, "mode": self.mode, "summary": summary,
+                "supports_editor": self.supports_editor(), "edit": self.job.state() if self.job else None,
                 "groups": len(self.groups) if self.known_groups else None,
                 "cards": cards, "more_possible": len(cards) >= MAX_CARDS, "issues": issues,
                 "providers": options(), "metrics": self.metrics, "group_ms": self.group_ms}
@@ -172,7 +160,10 @@ class Sidebar:
             if card:
                 if selection != set(card["add"]):
                     lines.append(f"Вне группы КЭ {ranges(card['add'])}.")
-                lines += [CONDITION, *card.get("evidence", [])]
+                if self.job and self.job.card["key"] == key and self.job.phase == "verified":
+                    lines.append(f"Выше показан источник. В проверенной копии КЭ {ranges(card['add'])} включены.")
+                else:
+                    lines += [CONDITION, *card.get("evidence", [])]
             elif active:
                 lines.append(f"Первые номера КЭ — {ranges(active[:20])}.")
             return {"text": "\n".join(lines), "card": key if card else None}
@@ -187,7 +178,10 @@ class Sidebar:
                 text += "\nГруппы КЭ в источнике — " + (ranges(groups[:40]) or "нет") + "."
             for n, card in self.cards.items():
                 if key in card["add"]:
-                    text += f"\nПредложено включить в группу № {n}."
+                    if self.job and self.job.card["key"] == n and self.job.phase == "verified":
+                        text += f"\nВ проверенной копии КЭ входит в группу № {n}."
+                    else:
+                        text += f"\nПредложено включить в группу № {n}."
         return {"text": text, "detail": result}
 
     def chat(self, body):
@@ -218,18 +212,42 @@ class Sidebar:
             lines += ["", f"Групп КЭ в источнике — {len(self.groups)}.",
                       "Проверены признаки пропуска после разбиения пластины на четыре треугольника."]
         for key, card in self.cards.items():
+            native = self.job if self.job and self.job.card["key"] == key else None
+            verified = native and native.phase == "verified"
+            action = "Включены в копию SPR" if verified else "Добавить в список"
             lines.extend(["", f"Группа № {key} · {card['caption']}",
                           f"Отметка {card['z_m']:.3f} м, № жёсткости {card['rigidity']}.",
                           f"Активных КЭ {card['before']} → {card['after']}.",
                           f"Неактивные записи — {ranges(card['retired'])}.",
-                          f"Добавить в список — {ranges(card['add'])}.", CONDITION])
+                          f"{action} — {ranges(card['add'])}."])
+            if not verified:
+                lines.append(CONDITION)
             for patch in card["patches"]:
                 old = f"КЭ {patch['parent']} → " if "parent" in patch else ""
                 lines.append(f"{old}КЭ {ranges(patch['ids'])} · узел {patch['center']} · {patch['area_m2']:.6f} м²")
             lines.extend(card.get("evidence", []))
+            if native:
+                lines.append("Копия SPR проверена." if verified else
+                             native.error or "Правка в SCAD++ ещё не проверена.")
+                continue
             lines.append("Список сохранён." if key in self.saved else
                          "Предложение отменено." if key in self.dismissed else "Ожидает решения.")
-        if self.cards:
+        if self.job and self.job.phase == "verified":
+            job = self.job
+            path = job.verified_file()
+            checks = job.log["checks"]
+            lines += ["", "Проверенная копия SCAD++", str(path),
+                      f"Группа № {checks['group']} · {checks['active_before']} → {checks['active_after']} КЭ.",
+                      f"Включены КЭ {ranges(checks['added'])}. Удалений нет.",
+                      f"Прочие группы без изменений · {checks['other_groups']}.",
+                      f"Записей нагрузок {checks['balance']['records']}. Знаки и контрольные суммы сил совпали.",
+                      f"Бэкап исходного SPR · {job.backup}",
+                      "Коэффициенты масс в редакторе совпали. Решатель не запускался.",
+                      "Отклик на динамические нагрузки не проверялся.",
+                      "SHA-256 копии " + job.log["verified_sha256"], "SHA-256 бэкапа " + job.log["backup_sha256"]]
+        elif self.job:
+            lines += ["", "Копия SPR не подтверждена. Решатель не запускался."]
+        elif self.cards:
             lines += ["", LOCAL_SCOPE, "Решатель не запускался. Знаки и равнодействующие нагрузок не проверялись."]
         if len(self.cards) >= MAX_CARDS:
             lines.append(f"Выведено не более {MAX_CARDS} предложений.")
@@ -249,10 +267,35 @@ class Sidebar:
         card = self.cards.get(key)
         if not card:
             raise ValueError(RELOAD)
+        if command in ("approve-spr", "stop-spr", "folder-spr"):
+            if not self.job or self.job.card["key"] != key:
+                raise ValueError(RELOAD)
+            if command == "approve-spr":
+                try:
+                    self.source.verify()
+                except (ValueError, OSError):
+                    self.job.abort("Изменился исходный файл. Правка отклонена.")
+                    raise
+                self.job.approve(body)
+            elif command == "stop-spr":
+                self.job.abort("Правка отменена. Состав группы не менялся.", cancel=True)
+            else:
+                folder = self.job.verified_file().parent
+                if os.name == "nt":
+                    os.startfile(str(folder))
+                return {}
+            return self.state()
+        if (self.busy_edit() or self.job and self.job.phase == "verified") and command not in (
+                "plan", "patch", "group-report"):
+            raise ValueError("В SCAD++ уже открыта рабочая копия.")
         if command == "plan":
             return {"lines": floor_plan(self.review.mesh, card)}
         if command == "group-report":
-            from .group_report import group_html
+            if self.job and self.job.phase == "verified" and self.job.card["key"] == key:
+                job = self.job
+                job.verified_file()
+                return {"html": group_html(card, floor_plan(job.before, card), job.log["checks"]["review"],
+                                           job.source.path.name, digest=job.source.digest, verified=job.log)}
             self.source.verify()
             if key in self.saved:
                 verified_previous(self.review.mesh, self.source, card, chosen=Path(self.saved[key]["directory"]))

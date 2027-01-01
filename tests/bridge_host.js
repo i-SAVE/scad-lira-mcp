@@ -23,6 +23,15 @@ var model = {
     GetQuantityNode:function(){ return Number(sizes[0]); },
     GetQuantityElem:function(){ return Number(sizes[1]); },
     GetQuantityLoading:function(){ return Number(sizes[2]); },
+    GetLoading:function(i,l){
+        l.Text = "L" + i;
+        l.QuantityForceNode = 0;
+        l.QuantityForceElem = 1;
+    },
+    GetLoadingMass:function(i,m){
+        m.QuantityData = 2;
+        m.ListData = {toArray:function(){return [1, -0.5];}};
+    },
     GetQuantityGroupElem:function(){return 1;},
     GetGroupElem:function(i,g) {
         if (i != 1) throw new Error("Unknown group");

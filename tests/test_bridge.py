@@ -1,4 +1,5 @@
 """SCAD JScript v2 streaming, atomic handoff, local timing and read-only comparison."""
+import hashlib
 import io
 import json
 import os
@@ -205,7 +206,9 @@ class BridgeTests(unittest.TestCase):
         env = dict(os.environ, UZEL_BRIDGE_HEADLESS="1")
         cmd = ["cscript.exe", "//nologo", str(ROOT / "tests/bridge_host.js"), str(self.root),
                str(ROOT / "scad/Plugin.js")]
-        subprocess.run(cmd, check=True, timeout=30, cwd=self.root, env=env, capture_output=True)
+        # Python is asynchronous and can outlive marker removal. On Windows its
+        # inherited working directory must not hold the disposable fixture open.
+        subprocess.run(cmd, check=True, timeout=30, cwd=self.root.parent, env=env, capture_output=True)
         deadline = time.monotonic() + 20
         while self.marker.exists() and time.monotonic() < deadline:
             time.sleep(.05)
@@ -216,7 +219,11 @@ class BridgeTests(unittest.TestCase):
         self.assertGreaterEqual(metrics["through_check_ms"], metrics["export_ms"])
         self.assertFalse(self.normal.exists())
         self.assertEqual(metrics["groups"], 1)
-        group = read(self.test).tables["group_elem/1"]
+        snapshot = read(self.test)
+        expected = encode([[f"L{i}", 0, 1, [1, -.5]] for i in range(1, 5)])
+        self.assertEqual(snapshot.meta["editor_loading_sha256"], hashlib.sha256(expected).hexdigest())
+        self.assertNotIn("editor_loading_sha256", Review(snapshot).summary())
+        group = snapshot.tables["group_elem/1"]
         self.assertEqual(group["attrs"]["name"], 'КЭ "1"')
         self.assertEqual(group["ids"], [1, 2])
         self.assertEqual(Review(read(self.test)).detail("elements", 2)["length_m"], 2)
